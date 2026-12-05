@@ -52,8 +52,8 @@ struct container_traits<std::array<T, N>> : _container_traits_base<std::array<T,
 
 template <typename T, typename Alloc>
 struct container_traits<std::vector<T, Alloc>> : _container_traits_base<std::vector<T, Alloc>> {
-    constexpr static bool is_contiguous_v = true;
-    constexpr static bool is_trivially_contiguous_v = true;
+    constexpr static bool is_contiguous_v = !std::is_same_v<T, bool>;
+    constexpr static bool is_trivially_contiguous_v = is_contiguous_v;
 };
 
 template <typename CharT, typename Traits, typename Alloc>

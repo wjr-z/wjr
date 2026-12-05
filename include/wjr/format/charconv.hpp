@@ -111,8 +111,9 @@ struct _is_fast_container_inserter {
     static constexpr int value = 0;
 };
 
-template <insert_iterator Iter>
-requires requires { _fast_container_inserter_test<typename Iter::container_type>::value; }
+template <typename Iter>
+requires is_back_insert_iterator_v<Iter> &&
+         requires { _fast_container_inserter_test<typename Iter::container_type>::value; }
 struct _is_fast_container_inserter<Iter> {
 private:
     using container_type = typename Iter::container_type;

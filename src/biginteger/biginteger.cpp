@@ -475,12 +475,11 @@ void _addsubmul_impl(biginteger_dispatcher dst, const biginteger_view *lhs, uint
         dst.reserve(lusize + 1);
         const auto dp = dst.data();
         const auto cf = mul_1(dp, lhs->data(), lusize, rhs);
-        dssize = lssize + (cf != 0);
         if (cf != 0) {
             dp[lusize] = cf;
         }
 
-        dst.set_ssize(_fast_negate_with(xmask, dssize));
+        dst.set_ssize(_fast_negate_with<int32_t>(lssize ^ xmask, lusize + (cf != 0)));
         return;
     }
 

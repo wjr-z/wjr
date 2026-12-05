@@ -780,7 +780,118 @@ TEST(biginteger, arithmetic_without_gmp) {
     EXPECT_EQ(result, negative_product_expected);
 }
 
+TEST(biginteger, mul_signed_scalar_preserves_magnitude) {
+    const biginteger lhs = biginteger(1) << 63;
+    const biginteger expected = -(biginteger(1) << 64);
+    biginteger result;
+    mul(result, lhs, -2);
+    EXPECT_EQ(result, expected);
+}
+
+TEST(biginteger, addsubmul_from_zero_preserves_sign_and_carry) {
+    const biginteger positive = biginteger(1) << 63;
+    const biginteger negative = -positive;
+    const biginteger expected = biginteger(1) << 64;
+    const biginteger negative_expected = -expected;
+
+    biginteger result;
+    addmul(result, negative, 2u);
+    EXPECT_EQ(result, negative_expected);
+    result = 0;
+    submul(result, negative, 2u);
+    EXPECT_EQ(result, expected);
+
+    result = 0;
+    addmul(result, negative, -2);
+    EXPECT_EQ(result, expected);
+    result = 0;
+    submul(result, negative, -2);
+    EXPECT_EQ(result, negative_expected);
+
+    result = 0;
+    addmul(result, positive, 2u);
+    EXPECT_EQ(result, expected);
+    result = 0;
+    addmul(result, negative, 1u);
+    EXPECT_EQ(result, negative);
+
+    result = 0;
+    addmul(result, negative, biginteger(-2));
+    EXPECT_EQ(result, expected);
+
+    const biginteger expected_int32_min = biginteger(1) << 94;
+    result = 0;
+    addmul(result, negative, INT32_MIN);
+    EXPECT_EQ(result, expected_int32_min);
+
+    const biginteger expected_int64_min = -(biginteger(1) << 126);
+    result = 0;
+    submul(result, negative, INT64_MIN);
+    EXPECT_EQ(result, expected_int64_min);
+}
+
+TEST(biginteger, addsubmul_matches_separate_operations) {
+    const biginteger one_limb = biginteger(1) << 63;
+    const biginteger two_limbs = biginteger(1) << 127;
+    for (const biginteger &lhs :
+         {one_limb, biginteger(-one_limb), two_limbs, biginteger(-two_limbs)}) {
+        for (const int rhs : {0, 1, 2, -2}) {
+            const biginteger product = lhs * biginteger(rhs);
+            for (const int initial : {0, 5, -5}) {
+                const biginteger expected_sum = biginteger(initial) + product;
+                const biginteger expected_difference = biginteger(initial) - product;
+                biginteger sum(initial);
+                biginteger difference(initial);
+                addmul(sum, lhs, rhs);
+                submul(difference, lhs, rhs);
+                EXPECT_EQ(sum, expected_sum);
+                EXPECT_EQ(difference, expected_difference);
+            }
+
+            const biginteger expected_sum = lhs + product;
+            const biginteger expected_difference = lhs - product;
+            biginteger sum = lhs;
+            biginteger difference = lhs;
+            addmul(sum, sum, rhs);
+            submul(difference, difference, rhs);
+            EXPECT_EQ(sum, expected_sum);
+            EXPECT_EQ(difference, expected_difference);
+        }
+    }
+}
+
 #ifdef WJR_USE_GMP
+
+TEST(biginteger, addsubmul_from_zero_matches_gmp) {
+    const biginteger one_limb = biginteger(1) << 63;
+    const biginteger two_limbs = biginteger(1) << 127;
+    mpz_t lhs_gmp, rhs_gmp, result_gmp;
+    mpz_inits(lhs_gmp, rhs_gmp, result_gmp, nullptr);
+    for (const biginteger &lhs :
+         {one_limb, biginteger(-one_limb), two_limbs, biginteger(-two_limbs)}) {
+        copy(lhs_gmp, lhs);
+        if (lhs.is_negate()) {
+            mpz_neg(lhs_gmp, lhs_gmp);
+        }
+        for (const int rhs : {0, 1, 2, -2}) {
+            mpz_set_si(rhs_gmp, rhs);
+            biginteger sum;
+            mpz_set_ui(result_gmp, 0);
+            mpz_addmul(result_gmp, lhs_gmp, rhs_gmp);
+            addmul(sum, lhs, rhs);
+            EXPECT_EQ(sum.is_negate(), mpz_sgn(result_gmp) < 0);
+            EXPECT_TRUE(equal(sum, result_gmp));
+
+            biginteger difference;
+            mpz_set_ui(result_gmp, 0);
+            mpz_submul(result_gmp, lhs_gmp, rhs_gmp);
+            submul(difference, lhs, rhs);
+            EXPECT_EQ(difference.is_negate(), mpz_sgn(result_gmp) < 0);
+            EXPECT_TRUE(equal(difference, result_gmp));
+        }
+    }
+    mpz_clears(lhs_gmp, rhs_gmp, result_gmp, nullptr);
+}
 
 TEST(biginteger, mul_1) {
 
