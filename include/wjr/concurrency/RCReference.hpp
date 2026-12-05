@@ -7,49 +7,48 @@
 
 namespace wjr {
 
+/// Owns an intrusive reference. T::drop_ref() must be noexcept.
+/// T::add_ref() may throw before acquiring a reference.
 template <typename T>
 class RCReference {
-    static constexpr bool is_noexcept_reset =
-        noexcept(std::declval<T *>()->add_ref()) && noexcept(std::declval<T *>()->drop_ref());
+    static constexpr bool is_noexcept_acquire() noexcept {
+        return noexcept(std::declval<T *>()->add_ref());
+    }
 
 public:
     using element_type = T;
     using pointer = T *;
 
     RCReference() = default;
-    RCReference(const RCReference &other) noexcept(is_noexcept_reset) {
+    RCReference(const RCReference &other) noexcept(is_noexcept_acquire()) {
         reset(other.m_handle, /*add_ref=*/true);
     }
     RCReference(RCReference &&other) noexcept { *this = std::move(other); }
 
-    RCReference(T *h, bool add_ref) noexcept(is_noexcept_reset) { reset(h, add_ref); }
+    RCReference(T *h, bool add_ref) noexcept(is_noexcept_acquire()) { reset(h, add_ref); }
 
-    RCReference &operator=(const RCReference &o) noexcept(is_noexcept_reset) {
+    RCReference &operator=(const RCReference &o) noexcept(is_noexcept_acquire()) {
         reset(o.m_handle, /*add_ref=*/true);
         return *this;
     }
 
     RCReference &operator=(RCReference &&o) noexcept {
         if (m_handle != o.m_handle) {
-            reset(o.detach(), /*add_ref=*/false);
+            auto *incoming = o.detach();
+            drop(m_handle);
+            m_handle = incoming;
         }
         return *this;
     }
 
-    ~RCReference() noexcept(is_noexcept_reset) {
-        if (m_handle) {
-            m_handle->drop_ref();
-        }
-    }
+    ~RCReference() noexcept { drop(m_handle); }
 
-    void reset(T *h, bool add_ref) noexcept(is_noexcept_reset) {
+    void reset(T *h, bool add_ref) noexcept(is_noexcept_acquire()) {
         if (h != m_handle) {
             if (add_ref && h) {
                 h->add_ref();
             }
-            if (m_handle) {
-                m_handle->drop_ref();
-            }
+            drop(m_handle);
             m_handle = h;
         }
     }
@@ -58,13 +57,21 @@ public:
     T &operator*() const { return *m_handle; }
     explicit operator bool() const noexcept { return get(); }
     T *get() const { return m_handle; }
-    T *detach() {
+    T *detach() noexcept {
         T *handle = m_handle;
         m_handle = nullptr;
         return handle;
     }
 
 private:
+    static void drop(T *h) noexcept {
+        static_assert(noexcept(std::declval<T *>()->drop_ref()),
+                      "RCReference requires noexcept drop_ref()");
+        if (h) {
+            h->drop_ref();
+        }
+    }
+
     pointer m_handle = nullptr;
 };
 
