@@ -780,6 +780,14 @@ TEST(biginteger, arithmetic_without_gmp) {
     EXPECT_EQ(result, negative_product_expected);
 }
 
+TEST(biginteger, mul_signed_scalar_preserves_magnitude) {
+    const biginteger lhs = biginteger(1) << 63;
+    const biginteger expected = -(biginteger(1) << 64);
+    biginteger result;
+    mul(result, lhs, -2);
+    EXPECT_EQ(result, expected);
+}
+
 TEST(biginteger, addsubmul_from_zero_preserves_sign_and_carry) {
     const biginteger positive = biginteger(1) << 63;
     const biginteger negative = -positive;

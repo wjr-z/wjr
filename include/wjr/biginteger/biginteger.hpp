@@ -798,7 +798,7 @@ void _mul_impl(basic_biginteger<S> *dst, const biginteger_view *lhs, T rhs) noex
     if constexpr (std::is_unsigned_v<T>) {
         _mul_ui_impl(dst, lhs, rhs);
     } else {
-        uint64_t value = to_unsigned(rhs);
+        uint64_t value = static_cast<uint64_t>(rhs);
         bool cond = false;
 
         if (rhs < 0) {
