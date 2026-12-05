@@ -55,3 +55,27 @@ try_compile(WJR_HEADER_ACCEPTS_STANDARD
 if(NOT WJR_HEADER_ACCEPTS_STANDARD)
     message(FATAL_ERROR "The public header must accept C++${WJR_CXX_STANDARD}:\n${WJR_HEADER_STANDARD_OUTPUT}")
 endif()
+
+# Releasing an owned reference must be statically guaranteed to succeed.
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/rc-reference-throwing-drop.cpp" [=[
+#include <wjr/concurrency/RCReference.hpp>
+
+struct target {
+    void add_ref() noexcept {}
+    void drop_ref() {}
+};
+
+int main() { wjr::RCReference<target> ref; }
+]=])
+try_compile(WJR_RC_REFERENCE_ACCEPTS_THROWING_DROP
+    "${CMAKE_CURRENT_BINARY_DIR}/rc-reference-throwing-drop"
+    SOURCES "${CMAKE_CURRENT_BINARY_DIR}/rc-reference-throwing-drop.cpp"
+    CMAKE_FLAGS "-DINCLUDE_DIRECTORIES=${CMAKE_CURRENT_LIST_DIR}/../../include"
+    COMPILE_DEFINITIONS ${WJR_CXX_FLAGS}
+    CXX_STANDARD ${WJR_CXX_STANDARD} CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
+    OUTPUT_VARIABLE WJR_RC_REFERENCE_THROWING_DROP_OUTPUT
+)
+if(WJR_RC_REFERENCE_ACCEPTS_THROWING_DROP OR
+   NOT WJR_RC_REFERENCE_THROWING_DROP_OUTPUT MATCHES "RCReference requires noexcept drop_ref")
+    message(FATAL_ERROR "RCReference must reject throwing release hooks:\n${WJR_RC_REFERENCE_THROWING_DROP_OUTPUT}")
+endif()
