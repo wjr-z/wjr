@@ -70,6 +70,11 @@ target_link_libraries(my_app PRIVATE wjr::json)
 
 需要处理超出内置整数范围的整数，或需要 WJR 大整数接口时使用。
 
+对于 `wjr::biginteger`，形如 `dst += src * scale` 和 `dst -= scale * src`
+的原地运算直接调用标量乘加或乘减，省去完整的乘积临时对象。乘积的两个操作数
+分别是 `wjr::biginteger` 和非 `bool` 整数，顺序可以互换。源和目标可以是同一个
+对象，目标容量不足时仍会扩容。
+
 ## `wjr::json`
 
 [Direct typed parsing](json-direct-parser.md) builds owning registered records and
