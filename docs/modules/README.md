@@ -10,6 +10,26 @@ target_link_libraries(my_app PRIVATE wjr::json)
 
 如果不需要拆分依赖，直接链接总库 `wjr::wjr` 即可。下面列出当前面向用户的模块。
 
+## 基础组件
+
+完整安装和基础组件安装都支持单独加载 `core`。只用断言、迭代器、内存工具
+或环形缓冲区时，可以省去 fmt 和 CpuFeatures 的发现。
+
+```cmake
+find_package(wjr CONFIG REQUIRED COMPONENTS core)
+target_link_libraries(my_app PRIVATE wjr::ring_buffer)
+```
+
+公共基础 target 包含 `wjr::config`、`wjr::assert`、`wjr::iterator`、
+`wjr::memory` 和 `wjr::ring_buffer`。可与已启用的可选组件一同加载，
+例如 `COMPONENTS core np`。可选组件仍查找各自需要的依赖。
+使用 `wjr::json`、`wjr::biginteger` 或 `wjr::wjr` 时，使用完整安装并调用
+`find_package(wjr CONFIG REQUIRED)`。可以在同一目录中先加载 `core`，随后加载完整包。
+
+`WJR_BUILD_CORE_ONLY=ON` 从源码构建基础组件和显式启用的可选组件。
+该模式跳过 fmt、CpuFeatures 和 NASM，安装后通过 `COMPONENTS core` 消费。
+在该模式下，`WJR_BUILD_TESTS=ON` 只构建基础组件冒烟测试。完整测试和基准使用默认构建。
+
 ## `wjr::config`
 
 该 target 集中提供公共头文件路径、最低 C++ 标准和影响头文件契约的配置宏。

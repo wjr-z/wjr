@@ -4,6 +4,10 @@ project(wjr_consumer LANGUAGES CXX)
 set(WJR_PREFIX_PATH_BEFORE "${CMAKE_PREFIX_PATH}")
 # Core consumers must not need the former range-v3 dependency.
 set(CMAKE_DISABLE_FIND_PACKAGE_range-v3 TRUE)
+enable_testing()
+add_subdirectory(core)
+
+find_package(wjr CONFIG REQUIRED COMPONENTS core)
 find_package(wjr CONFIG REQUIRED)
 find_package(wjr CONFIG REQUIRED OPTIONAL_COMPONENTS wjr_unavailable)
 if(wjr_wjr_unavailable_FOUND)
@@ -49,7 +53,13 @@ if(WJR_TEST_TBB)
     set_tests_properties(wjr_tbb_missing_dependency_optional_OFF PROPERTIES WILL_FAIL TRUE)
 endif()
 # Repeated discovery is common when multiple components use the same package.
-find_package(wjr CONFIG REQUIRED)
+function(check_repeated_discovery)
+    set(CMAKE_DISABLE_FIND_PACKAGE_fmt TRUE)
+    set(CMAKE_DISABLE_FIND_PACKAGE_CpuFeatures TRUE)
+    find_package(wjr CONFIG REQUIRED)
+    find_package(wjr CONFIG REQUIRED COMPONENTS core)
+endfunction()
+check_repeated_discovery()
 if(NOT "${CMAKE_PREFIX_PATH}" STREQUAL "${WJR_PREFIX_PATH_BEFORE}")
     message(FATAL_ERROR "Finding WJR changed the consumer's CMAKE_PREFIX_PATH.")
 endif()
@@ -76,10 +86,7 @@ add_executable(wjr_consumer main.cpp)
 target_link_libraries(wjr_consumer PRIVATE wjr::wjr)
 
 add_executable(wjr_module_consumer main.cpp)
-target_link_libraries(wjr_module_consumer PRIVATE wjr::json wjr::ring_buffer)
-
-add_executable(wjr_portable_consumer portable.cpp)
-target_link_libraries(wjr_portable_consumer PRIVATE wjr::ring_buffer)
+target_link_libraries(wjr_module_consumer PRIVATE wjr::json wjr::ring_buffer wjr::biginteger)
 
 add_executable(wjr_vector_ranges_consumer vector_ranges.cpp)
 target_link_libraries(wjr_vector_ranges_consumer PRIVATE wjr::assert)
@@ -89,22 +96,8 @@ add_executable(wjr_json_optional_consumer json_optional.cpp)
 target_link_libraries(wjr_json_optional_consumer PRIVATE wjr::json)
 add_test(NAME wjr_json_optional_consumer COMMAND wjr_json_optional_consumer)
 
-file(GENERATE
-    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/portable-options-$<CONFIG>-$<COMPILE_LANGUAGE>.cmake"
-    CONTENT "set(WJR_OPTIONS [==[$<TARGET_PROPERTY:wjr_portable_consumer,COMPILE_OPTIONS>]==])
-include([==[${CMAKE_CURRENT_SOURCE_DIR}/check_portable.cmake]==])
-"
-    TARGET wjr_portable_consumer
-)
-
-enable_testing()
 add_test(NAME wjr_consumer COMMAND wjr_consumer)
 add_test(NAME wjr_module_consumer COMMAND wjr_module_consumer)
-add_test(NAME wjr_portable_consumer COMMAND wjr_portable_consumer)
-add_test(NAME wjr_portable_options
-    COMMAND ${CMAKE_COMMAND}
-    -P "${CMAKE_CURRENT_BINARY_DIR}/portable-options-$<CONFIG>-CXX.cmake"
-)
 
 add_test(NAME wjr_required_unknown_component
     COMMAND ${CMAKE_COMMAND}

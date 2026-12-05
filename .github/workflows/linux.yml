@@ -223,6 +223,18 @@ jobs:
             -DWJR_TEST_NP=ON -DWJR_TEST_SIMD_XSIMD=ON -DWJR_TEST_NP_CBLAS=ON -DWJR_TEST_TBB=ON
           cmake --build consumer-build --parallel
           ctest --test-dir consumer-build --output-on-failure
+          cmake -B core-build -GNinja -DCMAKE_BUILD_TYPE=Release -DWJR_BUILD_CORE_ONLY=ON \
+            -DCMAKE_CXX_COMPILER="$CXX" -DWJR_BUILD_TESTS=ON -DWJR_CPU_TARGET=baseline \
+            -DCMAKE_DISABLE_FIND_PACKAGE_fmt=TRUE -DCMAKE_DISABLE_FIND_PACKAGE_CpuFeatures=TRUE \
+            -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+          cmake --build core-build --target tests --parallel
+          ctest --test-dir core-build --output-on-failure
+          cmake --install core-build --prefix "$RUNNER_TEMP/wjr-core-install"
+          cmake -S test/consumer/core -B core-consumer-build -GNinja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER="$CXX" \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/wjr-core-install" -DWJR_TEST_CORE_ONLY_INSTALL=ON
+          cmake --build core-consumer-build --parallel
+          ctest --test-dir core-consumer-build --output-on-failure
           cmake -S examples/np -B cblas-example-build -GNinja \
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER="$CXX" \
             -DCMAKE_CXX_COMPILER_LAUNCHER="python3;$GITHUB_WORKSPACE/.github/scripts/ccache_launcher.py" \

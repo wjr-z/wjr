@@ -21,13 +21,16 @@ if(NOT CMAKE_BUILD_TYPE)
       FORCE)
 endif()
 
-include(CheckLanguage)
-check_language(ASM_NASM)
+option(WJR_BUILD_CORE_ONLY "Build only the portable foundation and explicitly enabled optional modules." OFF)
+if(NOT WJR_BUILD_CORE_ONLY)
+   include(CheckLanguage)
+   check_language(ASM_NASM)
 
-if(CMAKE_ASM_NASM_COMPILER)
-   option(WJR_ENABLE_ASSEMBLY "Link with assembly by using NASM." ON)
-else()
-   option(WJR_ENABLE_ASSEMBLY "Link with assembly by using NASM." OFF)
+   if(CMAKE_ASM_NASM_COMPILER)
+      option(WJR_ENABLE_ASSEMBLY "Link with assembly by using NASM." ON)
+   else()
+      option(WJR_ENABLE_ASSEMBLY "Link with assembly by using NASM." OFF)
+   endif()
 endif()
 
 option(WJR_DISABLE_EXCEPTIONS "Disable exceptions." OFF)
@@ -44,6 +47,9 @@ option(WJR_ENABLE_NP "Enable the experimental tensor data model." OFF)
 option(WJR_ENABLE_NP_CBLAS "Enable the optional OpenBLAS LP64 tensor adapter." OFF)
 option(WJR_ENABLE_TBB "Enable the optional prebuilt oneTBB chunk adapter." OFF)
 option(WJR_ENABLE_MIMALLOC "Enable explicit allocators using an installed mimalloc package." OFF)
+if(WJR_BUILD_CORE_ONLY AND WJR_BUILD_BENCHMARKS)
+   message(FATAL_ERROR "The benchmarks target requires the full WJR build.")
+endif()
 if(WJR_ENABLE_NP_CBLAS AND NOT WJR_ENABLE_NP)
    message(FATAL_ERROR "WJR_ENABLE_NP_CBLAS requires WJR_ENABLE_NP=ON.")
 endif()
@@ -86,13 +92,15 @@ if(WJR_ENABLE_INSTALL)
    set(ENABLE_INSTALL ON)
 endif()
 
-if(NOT TARGET fmt::fmt)
-   find_package(fmt 11.2.1 EXACT QUIET CONFIG)
-endif()
+if(NOT WJR_BUILD_CORE_ONLY)
+   if(NOT TARGET fmt::fmt)
+      find_package(fmt 11.2.1 EXACT QUIET CONFIG)
+   endif()
 
-if(NOT TARGET fmt::fmt)
-   set(FMT_TEST OFF CACHE BOOL "Disable fmt tests")
-   add_subdirectory(third-party/fmt)
+   if(NOT TARGET fmt::fmt)
+      set(FMT_TEST OFF CACHE BOOL "Disable fmt tests")
+      add_subdirectory(third-party/fmt)
+   endif()
 endif()
 
 include(FetchContent)
@@ -104,7 +112,7 @@ include(FetchContent)
 set(WJR_INCLUDE_DIR ${PROJECT_SOURCE_DIR}/include)
 set(WJR_LIB_DIR ${PROJECT_SOURCE_DIR}/src)
 
-if(WJR_ENABLE_ASSEMBLY AND WJR_ARCH)
+if(NOT WJR_BUILD_CORE_ONLY AND WJR_ENABLE_ASSEMBLY AND WJR_ARCH)
    enable_language(ASM_NASM)
 
    set(CMAKE_ASM_NASM_SOURCE_FILE_EXTENSIONS asm)
@@ -118,6 +126,7 @@ endif()
 include(wjrHelpers)
 
 set_property(GLOBAL PROPERTY WJR_ALL_TARGETS "")
+set(WJR_CORE_TARGETS wjr-config wjr-isa wjr-assert wjr-iterator wjr-memory wjr-ring_buffer)
 
 #
 # library : preprocessor
@@ -160,32 +169,21 @@ add_subdirectory(src/iterator)
 #
 # library : arch
 #
-add_subdirectory(src/arch)
+if(NOT WJR_BUILD_CORE_ONLY)
+   add_subdirectory(src/arch)
+endif()
 
 #
 # library : memory
 #
 add_subdirectory(src/memory)
 
-#
-# library : math
-#
-add_subdirectory(src/math)
-
-#
-# library : format
-#
-add_subdirectory(src/format)
-
-#
-# library : biginteger
-#
-add_subdirectory(src/biginteger)
-
-#
-# library : json
-#
-add_subdirectory(src/json)
+if(NOT WJR_BUILD_CORE_ONLY)
+   add_subdirectory(src/math)
+   add_subdirectory(src/format)
+   add_subdirectory(src/biginteger)
+   add_subdirectory(src/json)
+endif()
 
 #
 # library : container
@@ -195,23 +193,31 @@ add_subdirectory(src/container)
 #
 # library : wjr
 #
-wjr_cc_library(
-   NAME
-   wjr
+if(NOT WJR_BUILD_CORE_ONLY)
+   wjr_cc_library(
+      NAME
+      wjr
 
-   DEPS
-   wjr::json
-   wjr::ring_buffer
+      DEPS
+      wjr::json
+      wjr::ring_buffer
 
-   FINAL
-)
+      FINAL
+   )
+endif()
 
 # Build tests
 if(WJR_BUILD_TESTS)
    message(STATUS "Build tests.")
 
    enable_testing()
-   add_subdirectory(test)
+   if(WJR_BUILD_CORE_ONLY)
+      add_executable(tests test/consumer/portable.cpp)
+      target_link_libraries(tests PRIVATE wjr::ring_buffer wjr::memory)
+      add_test(NAME wjr_core_smoke COMMAND tests)
+   else()
+      add_subdirectory(test)
+   endif()
 endif()
 
 # Build benchmarks
@@ -233,9 +239,14 @@ if(WJR_ENABLE_INSTALL)
     ")
    endif()
 
-   install(EXPORT ${PROJECT_NAME}Targets
+   install(EXPORT ${PROJECT_NAME}CoreTargets
       DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}"
    )
+   if(NOT WJR_BUILD_CORE_ONLY)
+      install(EXPORT ${PROJECT_NAME}Targets
+         DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}"
+      )
+   endif()
 
    configure_package_config_file(
       cmake/wjrConfig.cmake.in
@@ -277,7 +288,7 @@ if(WJR_ENABLE_INSTALL)
       endif()
 
       file(APPEND "${PROJECT_BINARY_DIR}/${PROJECT_NAME}Alias.cmake"
-         "if(NOT TARGET wjr::${NAME})\n  add_library(wjr::${NAME} ALIAS ${TARGET_NAME})\nendif()\n")
+         "if(TARGET ${TARGET_NAME} AND NOT TARGET wjr::${NAME})\n  add_library(wjr::${NAME} ALIAS ${TARGET_NAME})\nendif()\n")
    endforeach()
 
    install(FILES "${PROJECT_BINARY_DIR}/${PROJECT_NAME}Alias.cmake"

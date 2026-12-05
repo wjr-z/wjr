@@ -1,3 +1,4 @@
+#include <wjr/biginteger.hpp>
 #include <wjr/json.hpp>
 #include <wjr/json/pmr.hpp>
 #include <wjr/ring_buffer.hpp>
@@ -5,6 +6,14 @@
 #include <memory_resource>
 
 int main() {
+    const wjr::biginteger lhs = wjr::biginteger(1) << 63;
+    wjr::biginteger product;
+    mul(product, lhs, 2u);
+    const wjr::biginteger expected = wjr::biginteger(1) << 64;
+    if (product != expected) {
+        return 1;
+    }
+
     wjr::ring_buffer<int> queue;
     queue.push_back(7);
     queue.push_back(11);

@@ -14,8 +14,12 @@ function(wjr_append_library NAME)
     set_property(GLOBAL PROPERTY WJR_ALL_TARGETS "${WJR_ALL_TARGETS}")
 endfunction()
 
-function(wjr_install_library TARGET)
-    install(TARGETS ${TARGET} EXPORT ${PROJECT_NAME}Targets
+function(wjr_install_library TARGET_NAME)
+    set(EXPORT_SET ${PROJECT_NAME}Targets)
+    if(TARGET_NAME IN_LIST WJR_CORE_TARGETS)
+        set(EXPORT_SET ${PROJECT_NAME}CoreTargets)
+    endif()
+    install(TARGETS ${TARGET_NAME} EXPORT ${EXPORT_SET}
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
         LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
         ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}

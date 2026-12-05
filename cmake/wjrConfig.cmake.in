@@ -2,21 +2,39 @@
 
 @PACKAGE_INIT@
 
+if(@WJR_BUILD_CORE_ONLY@ AND NOT "core" IN_LIST wjr_FIND_COMPONENTS)
+    set(wjr_FOUND FALSE)
+    set(wjr_NOT_FOUND_MESSAGE "This installation provides WJR core. Request COMPONENTS core.")
+    return()
+endif()
+
 include(CMakeFindDependencyMacro)
 set(_WJR_PACKAGE_PREFIX "${PACKAGE_PREFIX_DIR}")
 
-if (NOT TARGET fmt::fmt)
-    find_dependency(fmt CONFIG HINTS "${_WJR_PACKAGE_PREFIX}")
+if(NOT "core" IN_LIST wjr_FIND_COMPONENTS)
+    if(NOT TARGET fmt::fmt)
+        find_dependency(fmt CONFIG HINTS "${_WJR_PACKAGE_PREFIX}")
+    endif()
+    if("@WJR_ARCH@" STREQUAL "x86" AND NOT TARGET CpuFeatures::cpu_features)
+        find_dependency(CpuFeatures 0.10.1 EXACT CONFIG HINTS "${_WJR_PACKAGE_PREFIX}")
+    endif()
 endif()
 
-if (NOT TARGET CpuFeatures::cpu_features)
-    find_dependency(CpuFeatures 0.10.1 EXACT CONFIG HINTS "${_WJR_PACKAGE_PREFIX}")
+if(@WJR_ENABLE_ASSERT_BACKTRACE@ AND NOT TARGET cpptrace::cpptrace)
+    find_dependency(cpptrace CONFIG HINTS "${_WJR_PACKAGE_PREFIX}")
 endif()
 
-include ("${CMAKE_CURRENT_LIST_DIR}/@PROJECT_NAME@Targets.cmake")
-include ("${CMAKE_CURRENT_LIST_DIR}/@PROJECT_NAME@Alias.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/@PROJECT_NAME@CoreTargets.cmake")
+if(NOT "core" IN_LIST wjr_FIND_COMPONENTS)
+    include("${CMAKE_CURRENT_LIST_DIR}/@PROJECT_NAME@Targets.cmake")
+endif()
+include("${CMAKE_CURRENT_LIST_DIR}/@PROJECT_NAME@Alias.cmake")
+set(wjr_core_FOUND TRUE)
 
 foreach(_WJR_COMPONENT IN LISTS wjr_FIND_COMPONENTS)
+    if(_WJR_COMPONENT STREQUAL "core")
+        continue()
+    endif()
     # Component files are installed only when the optional module was enabled.
     # Restrict names before using them as paths.
     if(_WJR_COMPONENT MATCHES "^[A-Za-z0-9_]+$")

@@ -3,6 +3,7 @@
 #include <span>
 
 #include <wjr/container/vector.hpp>
+#include <wjr/memory/stack_allocator.hpp>
 #include <wjr/ring_buffer.hpp>
 
 int main() {
@@ -16,5 +17,8 @@ int main() {
     static_assert(std::ranges::contiguous_range<decltype(values)>);
     std::ranges::sort(values);
     const std::span<int> view(values);
-    return queue.front() == 11 && queue.size() == 1 && view.front() == 1 ? 0 : 1;
+    wjr::unique_stack_allocator allocator;
+    int *scratch = allocator.allocate<int>(1);
+    *scratch = view.front();
+    return queue.front() == 11 && queue.size() == 1 && *scratch == 1 ? 0 : 1;
 }
