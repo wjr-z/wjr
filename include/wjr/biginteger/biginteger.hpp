@@ -838,7 +838,7 @@ void _addmul_impl(basic_biginteger<S> *dst, const biginteger_view *lhs, T rhs) n
     if constexpr (std::is_unsigned_v<T>) {
         _addsubmul_impl(dst, lhs, rhs, 0);
     } else {
-        uint64_t rvalue = to_unsigned(rhs);
+        uint64_t rvalue = static_cast<uint64_t>(rhs);
         int32_t xsign = 0;
 
         if (rhs < 0) {
@@ -856,7 +856,7 @@ void _submul_impl(basic_biginteger<S> *dst, const biginteger_view *lhs, T rhs) n
     if constexpr (std::is_unsigned_v<T>) {
         _addsubmul_impl(dst, lhs, rhs, -1);
     } else {
-        uint64_t rvalue = to_unsigned(rhs);
+        uint64_t rvalue = static_cast<uint64_t>(rhs);
         int32_t xsign = -1;
 
         if (rhs < 0) {

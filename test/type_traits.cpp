@@ -3,12 +3,21 @@
 #include <cstddef>
 #include <string>
 #include <utility>
+#include <vector>
 
+#include <wjr/container/type_traits.hpp>
 #include <wjr/type_traits.hpp>
 
 using namespace wjr;
 
 namespace {
+
+static_assert(!container_traits<std::vector<bool>>::is_contiguous_v);
+static_assert(!container_traits<std::vector<bool>>::is_trivially_contiguous_v);
+static_assert(container_traits<std::vector<char>>::is_contiguous_v);
+static_assert(container_traits<std::vector<char>>::is_trivially_contiguous_v);
+static_assert(container_traits<std::vector<uint8_t>>::is_contiguous_v);
+static_assert(container_traits<std::vector<uint8_t>>::is_trivially_contiguous_v);
 
 struct base {};
 struct derived : base {};
