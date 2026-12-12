@@ -34,9 +34,11 @@ TEST(from_chars_integer, rejects_non_digits_and_unmatched_signs) {
 }
 
 TEST(from_chars_integer, decimal_blocks_stop_at_each_invalid_byte) {
+    // Include complete blocks after overflow and a partial final block.
+    constexpr std::string_view digits = "12345678901234567890123456789012345678901234567";
     for (int byte = 0; byte < 256; ++byte) {
-        for (unsigned pos = 0; pos <= 20; ++pos) {
-            std::string text = "123456789012345678901";
+        for (std::size_t pos = 0; pos < digits.size(); ++pos) {
+            std::string text(digits);
             text[pos] = static_cast<char>(byte);
             check_number<uint64_t>(text, wjr::integral_constant<unsigned, 10>{});
             check_number<uint32_t>(text, 10);
@@ -62,6 +64,33 @@ TEST(from_chars_integer, binary_blocks_preserve_digit_order_and_count_significan
         }
         if (HasFatalFailure())
             return;
+    }
+}
+
+TEST(from_chars_integer, decimal_zero_blocks_preserve_the_first_unmatched_byte) {
+    for (unsigned length = 0; length <= 80; ++length) {
+        const std::string zeros(length, '0');
+        for (const char *suffix :
+             {"", "!", "7.", "18446744073709551615;", "18446744073709551616!"}) {
+            const auto text = zeros + suffix;
+            check_number<uint64_t>(text, wjr::integral_constant<unsigned, 10>{});
+            check_number<uint32_t>(text, 10);
+            check_number<int64_t>("-" + text, 10);
+        }
+
+        // The zero-block shortcut is only valid before any significant digit.
+        check_number<uint64_t>("1" + zeros + "9!", 10);
+
+        std::string bytes(length, '\0');
+        bytes.push_back(7);
+        bytes.push_back(10);
+        uint64_t value = 42;
+        const auto result =
+            wjr::from_chars(bytes.data(), bytes.data() + bytes.size(), value,
+                            wjr::integral_constant<unsigned, 10>{}, wjr::origin_converter);
+        ASSERT_EQ(result.ec, std::errc{});
+        EXPECT_EQ(result.ptr, bytes.data() + length + 1);
+        EXPECT_EQ(value, 7);
     }
 }
 

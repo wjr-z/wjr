@@ -1952,6 +1952,21 @@ WJR_INTRINSIC_INLINE bool read_decimal_block(const uint8_t *first, uint32_t &val
     return true;
 }
 
+// On overflow the destination stays untouched, but the whole digit sequence
+// still belongs to this number. Share this path across destination widths.
+template <unsigned Base, typename Converter>
+WJR_COLD inline const uint8_t *skip_digits(const uint8_t *first, const uint8_t *last, unsigned base,
+                                           Converter conv) noexcept {
+    if constexpr (Base == 10) {
+        uint32_t ignored;
+        while (last - first >= 8 && read_decimal_block(first, ignored, conv))
+            first += 8;
+    }
+    while (first != last && conv.template from<Base>(*first) < base)
+        ++first;
+    return first;
+}
+
 template <unsigned Base, typename UInt, typename Converter>
 WJR_INTRINSIC_INLINE from_chars_result<const uint8_t *>
 parse_digits(const uint8_t *first, const uint8_t *last, UInt &value, unsigned base,
@@ -1968,6 +1983,12 @@ parse_digits(const uint8_t *first, const uint8_t *last, UInt &value, unsigned ba
                 first += 8;
             }
         }
+        // Only leading zero blocks can be skipped without changing the magnitude.
+        if (WJR_UNLIKELY(last - first >= 8 && value == 0)) {
+            constexpr auto zeros = broadcast<uint8_t, uint64_t>(conv.template to<10>(0));
+            while (last - first >= 8 && read_memory<uint64_t>(first) == zeros)
+                first += 8;
+        }
     } else {
         const auto digit = conv.template from<Base>(*first);
         if (digit >= base)
@@ -1982,9 +2003,7 @@ parse_digits(const uint8_t *first, const uint8_t *last, UInt &value, unsigned ba
             break;
         ++first;
         if (WJR_UNLIKELY(mul_overflow(value, base, value) || add_overflow(value, digit, value))) {
-            while (first != last && conv.template from<Base>(*first) < base)
-                ++first;
-            return {first, std::errc::result_out_of_range};
+            return {skip_digits<Base>(first, last, base, conv), std::errc::result_out_of_range};
         }
     }
     return {first, std::errc{}};
@@ -2042,10 +2061,12 @@ _fast_from_chars_impl(const uint8_t *first, const uint8_t *last, Value &val, IBa
     }
     }
 
+    // Construct each result directly. Copying ret here can cause MSVC x64 to
+    // reload the entire result from the stack after storing its two fields.
     if (WJR_UNLIKELY(!ret)) {
         if (negative && ret.ec == std::errc::invalid_argument)
-            ret.ptr = start;
-        return ret;
+            return {start, std::errc::invalid_argument};
+        return {ret.ptr, ret.ec};
     }
     if constexpr (is_signed) {
         const auto limit = static_cast<UnsignedValue>(std::numeric_limits<Value>::max());
@@ -2060,7 +2081,7 @@ _fast_from_chars_impl(const uint8_t *first, const uint8_t *last, Value &val, IBa
         }
         val = static_cast<Value>(uVal);
     }
-    return ret;
+    return {ret.ptr, std::errc{}};
 }
 
 /// @private Internal from_chars implementation dispatcher
