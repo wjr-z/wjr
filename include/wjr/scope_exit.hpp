@@ -3,8 +3,8 @@
  * @brief Scope-bound cleanup with explicit cancellation.
  */
 
-#ifndef WJR_SCOPE_EXIT_HPP__
-#define WJR_SCOPE_EXIT_HPP__
+#ifndef WJR_SCOPE_EXIT_HPP_INCLUDED
+#define WJR_SCOPE_EXIT_HPP_INCLUDED
 
 #include <memory>
 #include <type_traits>
@@ -60,6 +60,9 @@ private:
  * If initialization fails the original action runs before the exception propagates.
  * @pre Calling the action as an lvalue must be valid and must not throw.
  * Borrowed objects must remain alive until cleanup.
+ * @note This C++20 extension restricts reference binding to compatible lvalues and
+ * requires a usable lvalue fallback for potentially throwing moves.
+ * @details Constant overhead beyond the action itself. No guard allocation.
  */
 template <typename F>
 requires(!std::is_rvalue_reference_v<F> && std::is_invocable_v<F &> &&
@@ -108,6 +111,8 @@ public:
     scope_exit &operator=(const scope_exit &) = delete;
     scope_exit &operator=(scope_exit &&) = delete;
 
+    /// @brief Transfer cleanup, copying when moving the action could throw.
+    /// @throws Any exception from copying. The source then retains responsibility.
     constexpr scope_exit(scope_exit &&other) noexcept(std::is_nothrow_move_constructible_v<F> ||
                                                       std::is_nothrow_copy_constructible_v<F>)
     requires(std::is_nothrow_move_constructible_v<F> || std::is_copy_constructible_v<F>)
@@ -133,4 +138,4 @@ scope_exit(F &&) -> scope_exit<std::decay_t<F>>;
 
 } // namespace wjr
 
-#endif // WJR_SCOPE_EXIT_HPP__
+#endif // WJR_SCOPE_EXIT_HPP_INCLUDED
