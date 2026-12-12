@@ -1876,162 +1876,121 @@ void from_chars_unchecked(Iter first, Iter last, Value &val, IBase base,
     from_chars_unchecked_dynamic(first, last, val, static_cast<unsigned int>(base), conv);
 }
 
-template <uint64_t Base>
-struct _unsigned_from_chars_fn {};
+namespace charconv_detail {
 
-/** @todo Can be optimized. */
-template <uint64_t Base>
-inline constexpr _unsigned_from_chars_fn<Base> _unsigned_from_chars{};
-
-template <>
-struct _unsigned_from_chars_fn<2> {
-    template <typename UnsignedValue, typename Converter>
-    WJR_INTRINSIC_INLINE from_chars_result<const uint8_t *>
-    operator()(const uint8_t *first, const uint8_t *last, UnsignedValue &value,
-               Converter conv) const noexcept {
-        constexpr auto nd = std::numeric_limits<UnsignedValue>::digits;
-        constexpr auto zero = conv.template to<2>(0);
-        constexpr auto one = conv.template to<2>(1);
-
-        WJR_ASSERT_ASSUME(first != last);
-
-        uint8_t ch = *first;
-
-        // The probability that the first character is 1 is greater than 0
-        if (ch != one) {
-            if (WJR_UNLIKELY(ch != zero)) {
-                return {{}, std::errc::invalid_argument};
-            }
-
-            do {
-                ++first;
-                if (first == last) {
-                    value = 0;
-                    return {first, std::errc{}};
-                }
-
-                ch = *first;
-            } while (ch == zero);
-
-            if (ch != one) {
-                value = 0;
-                return {first, std::errc{}};
-            }
-        }
-
-        const auto _first = first;
-
+// The range ends or contains a non-digit within the first eight bytes.
+// Unroll at most seven matching digits, which always fit this accumulator.
+template <unsigned Base, typename UInt, typename Converter>
+WJR_INTRINSIC_INLINE from_chars_result<const uint8_t *>
+parse_short(const uint8_t *first, const uint8_t *last, UInt &value, Converter conv) noexcept {
+    const auto digit = conv.template from<Base>(*first);
+    if (digit >= Base)
+        return {first, std::errc::invalid_argument};
+    value = static_cast<UInt>(digit);
+    ++first;
+    WJR_UNROLL(6)
+    for (unsigned i = 1; i < 7; ++i) {
+        if (first == last)
+            break;
+        const auto next = conv.template from<Base>(*first);
+        if (next >= Base)
+            break;
+        value = static_cast<UInt>(value * Base + next);
         ++first;
-        value = 1;
+    }
+    return {first, std::errc{}};
+}
 
-        if (WJR_UNLIKELY(first == last)) {
-            return {first, std::errc{}};
-        }
-
-        ch = conv.template from<2>(*first);
-
-        if (WJR_UNLIKELY(ch >= 2)) {
-            return {first, std::errc{}};
-        }
-
-        do {
-            ++first;
-            value = value << 1 | ch;
-
-            if (first == last) {
-                break;
-            }
-
-            ch = conv.template from<2>(*first);
-        } while (ch < 2);
-
-        if (WJR_LIKELY(first - _first <= nd)) {
-            return {first, std::errc{}};
-        }
-
+template <typename UInt, typename Converter>
+WJR_INTRINSIC_INLINE from_chars_result<const uint8_t *>
+parse_binary(const uint8_t *first, const uint8_t *last, UInt &value, Converter conv) noexcept {
+    if (WJR_LIKELY(last - first < 8))
+        return parse_short<2>(first, last, value, conv);
+    constexpr auto zero = conv.template to<2>(0);
+    const auto *const start = first;
+    while (first != last && *first == zero)
+        ++first;
+    const auto *const significant = first;
+    value = 0;
+    while (last - first >= 8) {
+        const uint64_t digits = read_memory<uint64_t>(first) - broadcast<uint8_t, uint64_t>(zero);
+        if (digits & 0xfefefefefefefefeull)
+            break;
+        // Weights 128, 64, ..., 1 pack the eight binary digits into the
+        // high byte. Partial sums are at most 255, so no carry can enter it.
+        const auto bits = static_cast<uint8_t>((digits * 0x8040201008040201ull) >> 56);
+        value = static_cast<UInt>((value << 8) | bits);
+        first += 8;
+    }
+    while (first != last) {
+        const auto digit = conv.template from<2>(*first);
+        if (digit >= 2)
+            break;
+        value = static_cast<UInt>((value << 1) | digit);
+        ++first;
+    }
+    if (first == start)
+        return {first, std::errc::invalid_argument};
+    if (first - significant > std::numeric_limits<UInt>::digits)
         return {first, std::errc::result_out_of_range};
-    }
-};
+    return {first, std::errc{}};
+}
 
-template <>
-struct _unsigned_from_chars_fn<10> {
-    template <typename UnsignedValue, typename Converter>
-    WJR_INTRINSIC_INLINE from_chars_result<const uint8_t *>
-    operator()(const uint8_t *first, const uint8_t *last, UnsignedValue &value,
-               Converter conv) const noexcept {
-        constexpr auto zero = conv.template to<10>(0);
-        constexpr auto nine = conv.template to<10>(9);
+// The first invalid byte either has its high bit set, or sets it when adding
+// 118. All preceding valid bytes are in [0, 9] and cannot carry or borrow.
+template <typename Converter>
+WJR_INTRINSIC_INLINE bool read_decimal_block(const uint8_t *first, uint32_t &value,
+                                             Converter conv) noexcept {
+    constexpr uint64_t zero = broadcast<uint8_t, uint64_t>(conv.template to<10>(0));
+    const uint64_t digits = read_memory<uint64_t>(first) - zero;
+    if ((digits | (digits + 0x7676767676767676ull)) & 0x8080808080808080ull)
+        return false;
+    // Two independent 32-bit reductions keep the 64-bit mask constants
+    // out of the caller's short path.
+    value = digits_literal_detail::_fast_conv_4<10>(static_cast<uint32_t>(digits)) * 10000 +
+            digits_literal_detail::_fast_conv_4<10>(static_cast<uint32_t>(digits >> 32));
+    return true;
+}
 
-        constexpr auto _try_match = [](uint8_t &ch) {
-            if constexpr (zero != 0) {
-                ch -= zero;
-                return ch <= nine;
-            } else {
-                return ch <= nine;
+template <unsigned Base, typename UInt, typename Converter>
+WJR_INTRINSIC_INLINE from_chars_result<const uint8_t *>
+parse_digits(const uint8_t *first, const uint8_t *last, UInt &value, unsigned base,
+             Converter conv) noexcept {
+    if constexpr (Base == 10 && std::numeric_limits<UInt>::digits10 >= 8) {
+        uint32_t block;
+        if (WJR_LIKELY(last - first < 8) || !read_decimal_block(first, block, conv))
+            return parse_short<10>(first, last, value, conv);
+        first += 8;
+        value = block;
+        if constexpr (std::numeric_limits<UInt>::digits10 >= 16) {
+            if (last - first >= 8 && read_decimal_block(first, block, conv)) {
+                value = value * 100000000 + block;
+                first += 8;
             }
-        };
-
-        constexpr auto _match = [](uint8_t ch) {
-            if constexpr (zero != 0) {
-                return zero <= ch && ch <= nine;
-            } else {
-                return ch <= nine;
-            }
-        };
-
-        WJR_ASSERT_ASSUME(first != last);
-
-        uint8_t ch = *first;
-
-        // Clear all leading zeros
-        if (WJR_UNLIKELY(!_try_match(ch))) {
-            return {{}, std::errc::invalid_argument};
         }
+    } else {
+        const auto digit = conv.template from<Base>(*first);
+        if (digit >= base)
+            return {first, std::errc::invalid_argument};
+        value = static_cast<UInt>(digit);
+        ++first;
+    }
 
-        value = 0;
-
-        if (WJR_UNLIKELY(ch == 0)) {
-            // this is a optimization for Clang to reduce code size.
-
-            goto LOOP_HEAD;
-
-            do {
-                ch = *first;
-                if (ch != zero) {
-                    goto LOOP_END;
-                }
-
-            LOOP_HEAD:
+    while (first != last) {
+        const auto digit = conv.template from<Base>(*first);
+        if (digit >= base)
+            break;
+        ++first;
+        if (WJR_UNLIKELY(mul_overflow(value, base, value) || add_overflow(value, digit, value))) {
+            while (first != last && conv.template from<Base>(*first) < base)
                 ++first;
-            } while (first != last);
-            return {first, std::errc{}};
-        LOOP_END:
-
-            if (!_try_match(ch)) {
-                return {first, std::errc{}};
-            }
+            return {first, std::errc::result_out_of_range};
         }
-
-        do {
-            ++first;
-            if (WJR_UNLIKELY(mul_overflow(value, 10, value) || add_overflow(value, ch, value))) {
-                while (first != last && _match(*first)) {
-                    ++first;
-                }
-
-                return {first, std::errc::result_out_of_range};
-            }
-
-            if (first == last) {
-                break;
-            }
-
-            ch = *first;
-        } while (_try_match(ch));
-
-        return {first, std::errc{}};
     }
-};
+    return {first, std::errc{}};
+}
+
+} // namespace charconv_detail
 
 /// @private Fast from_chars implementation for contiguous bytes
 template <typename Value, typename IBase, typename Converter>
@@ -2044,18 +2003,23 @@ _fast_from_chars_impl(const uint8_t *first, const uint8_t *last, Value &val, IBa
         return {first, std::errc::invalid_argument};
     }
 
-    int sign = 0;
-
-    if constexpr (is_signed) {
-        if (*first == '-') {
-            sign = 1;
-            if (++first == last) {
-                return {first, std::errc::invalid_argument};
-            }
-        }
+    // A single digit fits every destination. Handle it before sign,
+    // accumulator setup and dispatch, including the dynamic-base case.
+    if (last - first == 1 && ibase >= 2 && ibase <= 10) {
+        const auto digit = conv.template from<10>(*first);
+        if (digit >= static_cast<unsigned>(ibase))
+            return {first, std::errc::invalid_argument};
+        val = static_cast<Value>(digit);
+        return {last, std::errc{}};
     }
 
-    using UnsignedValue = std::make_unsigned_t<Value>;
+    const auto *const start = first;
+    const bool negative = is_signed && *first == '-';
+    if (negative && ++first == last)
+        return {start, std::errc::invalid_argument};
+
+    // A word-sized accumulator also lets narrow outputs use the short parser.
+    using UnsignedValue = std::make_unsigned_t<decltype(+val)>;
     UnsignedValue uVal;
 
     from_chars_result<const uint8_t *> ret;
@@ -2063,41 +2027,39 @@ _fast_from_chars_impl(const uint8_t *first, const uint8_t *last, Value &val, IBa
     const unsigned int base = ibase;
     switch (base) {
     case 2: {
-        ret = _unsigned_from_chars<2>(first, last, uVal, conv);
+        ret = charconv_detail::parse_binary(first, last, uVal, conv);
         break;
     }
     case 10: {
-        ret = _unsigned_from_chars<10>(first, last, uVal, conv);
+        ret = charconv_detail::parse_digits<10>(first, last, uVal, 10, conv);
         break;
     }
     default: {
-        WJR_UNREACHABLE();
+        if (base < 2 || base > 36)
+            return {start, std::errc::invalid_argument};
+        ret = charconv_detail::parse_digits<0>(first, last, uVal, base, conv);
         break;
     }
     }
 
-    if (WJR_LIKELY(ret)) {
-        if constexpr (is_signed) {
-            if (sign) {
-                if (uVal > static_cast<UnsignedValue>(std::numeric_limits<Value>::min())) {
-                    ret.ec = std::errc::result_out_of_range;
-                } else {
-                    val = -static_cast<Value>(uVal);
-                }
-            } else {
-                if (uVal > static_cast<UnsignedValue>(std::numeric_limits<Value>::max())) {
-                    ret.ec = std::errc::result_out_of_range;
-                } else {
-                    val = static_cast<Value>(uVal);
-                }
-            }
-        } else {
-            val = uVal;
-        }
-    } else if (ret.ec == std::errc::invalid_argument) {
-        ret.ptr = first;
+    if (WJR_UNLIKELY(!ret)) {
+        if (negative && ret.ec == std::errc::invalid_argument)
+            ret.ptr = start;
+        return ret;
     }
-
+    if constexpr (is_signed) {
+        const auto limit = static_cast<UnsignedValue>(std::numeric_limits<Value>::max());
+        if (uVal > limit + static_cast<UnsignedValue>(negative))
+            return {ret.ptr, std::errc::result_out_of_range};
+        // Negate the magnitude before converting to signed, including |min()|.
+        val = static_cast<Value>(negative ? UnsignedValue(0) - uVal : uVal);
+    } else {
+        if constexpr (sizeof(Value) < sizeof(UnsignedValue)) {
+            if (uVal > std::numeric_limits<Value>::max())
+                return {ret.ptr, std::errc::result_out_of_range};
+        }
+        val = static_cast<Value>(uVal);
+    }
     return ret;
 }
 
@@ -2106,13 +2068,10 @@ template <typename Value, typename IBase, typename Converter>
 WJR_INTRINSIC_INLINE from_chars_result<const char *>
 _from_chars_impl(const char *first, const char *last, Value &val, IBase ibase,
                  Converter conv) noexcept {
-    using type = usint_t<sizeof(Value) * 8, std::is_signed_v<Value>>;
-
     const auto _first = reinterpret_cast<const uint8_t *>(first);
     const auto _last = reinterpret_cast<const uint8_t *>(last);
 
-    const auto ret =
-        _fast_from_chars_impl(_first, _last, reinterpret_cast<type &>(val), ibase, conv);
+    const auto ret = _fast_from_chars_impl(_first, _last, val, ibase, conv);
 
     return {reinterpret_cast<const char *>(ret.ptr), ret.ec};
 }
@@ -2130,8 +2089,10 @@ _from_chars_impl(const char *first, const char *last, Value &val, IBase ibase,
  * @param conv Converter instance
  * @return from_chars_result Result with ptr past last parsed char and error code
  *
- * @details Parses integer from string. Handles signed/unsigned types and optional leading sign.
- * Returns {ptr_past_last, errc{}} on success, or appropriate error code on failure.
+ * @details Bases 2-36. Only signed values accept a leading minus. No whitespace or
+ * radix prefix is skipped. On failure val is unchanged. Invalid input or base
+ * returns first and invalid_argument. Overflow consumes all matching digits
+ * and returns result_out_of_range. Linear time, constant storage, no allocation.
  */
 template <typename Value, unsigned int IBase = 10,
           charconv_detail::integer_converter<Value> Converter = char_converter_t>
@@ -2143,8 +2104,9 @@ from_chars(const char *first, const char *last, Value &val,
 
 /// @private Runtime dispatch for from_chars with dynamic base
 template <typename Value, charconv_detail::integer_converter<Value> Converter>
-from_chars_result<const char *> from_chars_dynamic(const char *first, const char *last, Value &val,
-                                                   unsigned int base, Converter conv) noexcept {
+WJR_INTRINSIC_INLINE from_chars_result<const char *>
+from_chars_dynamic(const char *first, const char *last, Value &val, unsigned int base,
+                   Converter conv) noexcept {
     if WJR_BUILTIN_CONSTANT_CONSTEXPR (WJR_BUILTIN_CONSTANT_P(base)) {
         switch (base) {
         case 2: {
@@ -2175,13 +2137,20 @@ from_chars_result<const char *> from_chars_dynamic(const char *first, const char
  * @param conv Converter instance
  * @return from_chars_result Result with ptr past last parsed char and error code
  *
- * @details Runtime base version. Dispatches to optimized paths for common bases (2, 10).
+ * @details Same failure and consumption rules as the compile-time overload.
+ * Dispatches to optimized paths for common bases (2, 10).
  */
 template <typename Value, nonbool_integral IBase,
           charconv_detail::integer_converter<Value> Converter = char_converter_t>
-from_chars_result<const char *> from_chars(const char *first, const char *last, Value &val,
-                                           IBase base, Converter conv = {}) noexcept {
-    return from_chars_dynamic(first, last, val, base, conv);
+WJR_INTRINSIC_INLINE from_chars_result<const char *> from_chars(const char *first, const char *last,
+                                                                Value &val, IBase base,
+                                                                Converter conv = {}) noexcept {
+    if constexpr (sizeof(IBase) > sizeof(unsigned)) {
+        // Reject before narrowing. The dispatcher validates the remaining cases.
+        if (WJR_UNLIKELY(base < 2 || base > 36))
+            return {first, std::errc::invalid_argument};
+    }
+    return from_chars_dynamic(first, last, val, static_cast<unsigned>(base), conv);
 }
 
 /**
