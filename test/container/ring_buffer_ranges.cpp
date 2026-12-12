@@ -121,6 +121,14 @@ TEST(ring_buffer_ranges, append_wrap_and_assign_reuse_storage) {
     EXPECT_TRUE(result.empty());
 }
 
+// Keep construction and the test's catch in different frames. Clang 18 on Windows
+// otherwise traps when unwinding the inlined constructor under ASan.
+template <typename Range>
+WJR_NOINLINE void construct_from_range(Range &input, allocation_counts &counts) {
+    using owned = wjr::ring_buffer<range_value, range_allocator<range_value>>;
+    (void)owned(wjr::from_range, input, range_allocator<range_value>(counts));
+}
+
 TEST(ring_buffer_ranges, partial_append_and_failed_construction_cleanup) {
     for (bool single_pass : {false, true}) {
         allocation_counts counts;
@@ -131,16 +139,13 @@ TEST(ring_buffer_ranges, partial_append_and_failed_construction_cleanup) {
             return range_value(value);
         };
         {
-            using owned = wjr::ring_buffer<range_value, range_allocator<range_value>>;
             if (single_pass) {
                 std::istringstream input("0 1 2 3 4");
                 auto range = std::ranges::istream_view<int>(input) | std::views::transform(convert);
-                EXPECT_THROW((owned(wjr::from_range, range, range_allocator<range_value>(counts))),
-                             std::runtime_error);
+                EXPECT_THROW(construct_from_range(range, counts), std::runtime_error);
             } else {
                 auto range = std::views::iota(0, 5) | std::views::transform(convert);
-                EXPECT_THROW((owned(wjr::from_range, range, range_allocator<range_value>(counts))),
-                             std::runtime_error);
+                EXPECT_THROW(construct_from_range(range, counts), std::runtime_error);
             }
         }
         EXPECT_EQ(range_value::live, 0);
