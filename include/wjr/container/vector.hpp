@@ -769,7 +769,7 @@ private:
     WJR_INTRINSIC_CONSTEXPR20 void _construct_storage(size_type n, Initialize initialize) {
         if (WJR_LIKELY(n != 0)) {
             uninitialized_construct(n, n);
-            scope_exit_for<basic_vector, _reset_size> rollback(*this);
+            detail::scope_exit_for<basic_vector, _reset_size> rollback(*this);
             initialize(data(), _get_allocator());
             rollback.release();
         }
