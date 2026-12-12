@@ -52,3 +52,11 @@ auto end = selected.to_chars_unchecked(text.data(), '.', '#');
 `to_string`, with no allocation or trailing null. It returns one past the last
 character. The caller supplies a non-overlapping buffer of at least `N`
 characters. All three operations ignore unused bits of the final word.
+
+These three functions are WJR extensions. The output type follows the
+[character requirements in the C++ working draft](https://eel.is/c++draft/strings.general)
+and must permit nonthrowing assignment from a const character. The caller
+supplies the capacity, so no length check or error code is needed.
+Encoding costs O(N). Intersection scans the storage words once, and traversal
+costs O(storage words + number of set bits), excluding the visitor. Each uses
+constant auxiliary storage.

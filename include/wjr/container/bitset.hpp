@@ -18,6 +18,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 
 #include <wjr/math/bit.hpp>
 #include <wjr/math/bitwise.hpp>
@@ -30,6 +31,12 @@
 namespace wjr {
 
 namespace bitset_detail {
+// [strings.general] character requirements, plus writable output for the noexcept encoder.
+template <typename T>
+concept output_character =
+    !std::is_array_v<T> && std::is_trivially_copyable_v<T> && std::is_standard_layout_v<T> &&
+    std::is_trivially_default_constructible_v<T> && std::is_nothrow_assignable_v<T &, const T &>;
+
 // On baseline MSVC the STL dispatches to POPCNT at runtime. Import the overload
 // directly so the compiler can inline it inside the word loop.
 #if defined(WJR_COMPILER_MSVC) && defined(WJR_ARCH_X86) && !WJR_HAS_BUILTIN(POPCOUNT) &&           \
@@ -570,9 +577,9 @@ public:
 
     /// @brief Write N characters, most significant bit first, without a terminator.
     /// @pre The output has room for N characters and does not overlap this bitset.
-    template <typename Char>
-    constexpr Char *to_chars_unchecked(Char *out, Char elem0 = static_cast<Char>('0'),
-                                       Char elem1 = static_cast<Char>('1')) const noexcept {
+    template <bitset_detail::output_character Char>
+    constexpr Char *to_chars_unchecked(Char *out, const Char elem0 = static_cast<Char>('0'),
+                                       const Char elem1 = static_cast<Char>('1')) const noexcept {
         size_t i = 0;
         if constexpr (std::is_same_v<Char, char> && N >= 8 && is_little_endian) {
             if (!std::is_constant_evaluated()) {

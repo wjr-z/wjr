@@ -28,6 +28,18 @@ static_assert(!std::ranges::contiguous_range<bits>);
 static_assert(std::same_as<std::iter_rvalue_reference_t<bits::iterator>, bool>);
 static_assert(sizeof(bits) == 3 * sizeof(uint64_t));
 
+template <typename Char>
+concept can_encode = requires(const bits &value, Char *out, Char zero, Char one) {
+    { value.to_chars_unchecked(out, zero, one) } noexcept -> std::same_as<Char *>;
+};
+struct throwing_assignment {
+    throwing_assignment &operator=(const throwing_assignment &) noexcept(false);
+};
+static_assert(can_encode<char> && can_encode<wchar_t> && can_encode<char8_t>);
+static_assert(can_encode<char16_t> && can_encode<char32_t>);
+static_assert(!can_encode<const char> && !can_encode<std::string> &&
+              !can_encode<throwing_assignment>);
+
 constexpr bool constant_range_operations() {
     wjr::bitset<9> value(0b100001001);
     std::ranges::reverse(value);
