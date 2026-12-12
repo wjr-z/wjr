@@ -31,6 +31,7 @@ set(BENCHMARK_ALL_SRCS
     ${BENCHMARK_CORE_SRCS}
     ${CMAKE_CURRENT_SOURCE_DIR}/src/biginteger.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/btree.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/function_ref_bind.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/container.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/json.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/json_direct.cpp
