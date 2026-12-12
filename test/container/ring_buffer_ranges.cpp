@@ -2,6 +2,7 @@
 #include <limits>
 #include <memory>
 #include <ranges>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <vector>
@@ -165,6 +166,122 @@ TEST(ring_buffer_ranges, sized_append_rejects_overflow_before_consuming_input) {
     EXPECT_THROW(result.append_range(huge), std::length_error);
     EXPECT_EQ(result.size(), 1);
     EXPECT_EQ(result.front(), 7);
+}
+
+TEST(ring_buffer_ranges, bulk_append_and_consume_all_wrap_positions) {
+    const std::array source{10, 11, 12, 13, 14, 15, 16, 17};
+    const std::span<const int> input(source);
+    allocation_counts counts;
+    using buffer = wjr::ring_buffer<int, range_allocator<int>>;
+    buffer empty{range_allocator<int>(counts)};
+    empty.consume(0);
+    empty.append_range(input.first(0));
+    EXPECT_EQ(counts.allocations, 0);
+    for (size_t offset = 0; offset < input.size(); ++offset) {
+        for (size_t n = 0; n <= input.size(); ++n) {
+            for (size_t removed = 0; removed <= n; ++removed) {
+                buffer q(input.size(), wjr::in_place_reserve, range_allocator<int>(counts));
+                const auto allocations = counts.allocations;
+                q.append_range(input.first(offset));
+                q.consume(offset);
+                q.append_range(input.first(n));
+                EXPECT_EQ(q.full(), n == input.size());
+                EXPECT_TRUE(std::ranges::equal(q, input.first(n)));
+                q.consume(removed);
+                EXPECT_TRUE(std::ranges::equal(q, input.subspan(removed, n - removed)));
+                q.append_range(input.first(removed));
+                EXPECT_EQ(q.size(), n);
+                for (size_t i = 0; i < n; ++i) {
+                    EXPECT_EQ(q[i], input[(i + removed) % n]);
+                }
+                EXPECT_EQ(counts.allocations, allocations);
+            }
+        }
+    }
+    EXPECT_EQ(counts.allocations, counts.deallocations);
+}
+
+TEST(ring_buffer_ranges, bulk_append_grows_wrapped_queue_and_accepts_fixed_storage) {
+    queue q(4, wjr::in_place_reserve);
+    q.append_range(std::array{1, 2, 3, 4});
+    q.consume(2);
+    q.append_range(std::array{5, 6});
+    q.append_range(std::array{7, 8, 9});
+    EXPECT_TRUE(std::ranges::equal(q, std::views::iota(3, 10)));
+    wjr::fixed_ring_buffer<int> fixed(4, wjr::in_place_reserve);
+    fixed.append_range(std::array{1, 2, 3});
+    fixed.consume(2);
+    fixed.append_range(std::array{4, 5, 6});
+    EXPECT_TRUE(std::ranges::equal(fixed, std::views::iota(3, 7)));
+    fixed.consume(fixed.size());
+    EXPECT_TRUE(fixed.empty());
+}
+
+struct hook_allocator : range_allocator<int> {
+    using range_allocator<int>::range_allocator;
+    template <typename>
+    struct rebind {
+        using other = hook_allocator;
+    };
+    int constructions = 0;
+    std::vector<int> destroyed;
+
+    void construct(int *p, int value) {
+        if (value == 7) {
+            throw std::runtime_error("construction failed");
+        }
+        ++constructions;
+        std::construct_at(p, value);
+    }
+    void destroy(int *p) noexcept {
+        destroyed.push_back(*p);
+        std::destroy_at(p);
+    }
+};
+
+TEST(ring_buffer_ranges, bulk_operations_preserve_allocator_hooks_and_partial_append) {
+    allocation_counts counts;
+    wjr::ring_buffer<int, hook_allocator> q(5, wjr::in_place_reserve, hook_allocator(counts));
+    auto &alloc = q.get_allocator();
+    alloc.destroyed.reserve(6);
+    q.append_range(std::array{1, 2, 3, 4});
+    q.consume(3);
+    EXPECT_THROW(q.append_range(std::array{5, 6, 7}), std::runtime_error);
+    EXPECT_EQ(alloc.constructions, 6);
+    EXPECT_TRUE(std::ranges::equal(q, std::array{4, 5, 6}));
+    q.consume(3);
+    EXPECT_TRUE(std::ranges::equal(alloc.destroyed, std::views::iota(1, 7)));
+    EXPECT_TRUE(q.empty());
+}
+
+TEST(ring_buffer_ranges, contiguous_source_with_throwing_iteration_still_uses_iterator) {
+    struct throwing_range {
+        int values[3]{1, 2, 3};
+        int *data() noexcept { return values; }
+        size_t size() const noexcept { return 3; }
+        int *begin() { throw std::runtime_error("begin"); }
+        int *end() noexcept { return values + 3; }
+    };
+    static_assert(std::ranges::contiguous_range<throwing_range>);
+    queue q;
+    EXPECT_THROW(q.append_range(throwing_range{}), std::runtime_error);
+    EXPECT_TRUE(q.empty());
+}
+
+TEST(ring_buffer_ranges, consume_destroys_only_the_live_prefix) {
+    wjr::ring_buffer<range_value> q(4, wjr::in_place_reserve);
+    for (int i = 0; i < 4; ++i) {
+        q.emplace_back(i);
+    }
+    q.consume(3);
+    EXPECT_EQ(range_value::live, 1);
+    q.emplace_back(4);
+    q.emplace_back(5);
+    q.consume(2);
+    ASSERT_EQ(range_value::live, 1);
+    EXPECT_EQ(q.front().value, 5);
+    q.consume(1);
+    EXPECT_EQ(range_value::live, 0);
 }
 
 TEST(ring_buffer_ranges, random_access_ordering_and_algorithms_across_wrap) {
