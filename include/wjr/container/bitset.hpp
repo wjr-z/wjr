@@ -9,17 +9,36 @@
 #ifndef WJR_CONTAINER_BITSET_HPP__
 #define WJR_CONTAINER_BITSET_HPP__
 
-#include <cstring>
+#include <algorithm>
+#include <bit>
+#include <functional>
+#include <iosfwd>
 #include <iterator>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <string_view>
 
 #include <wjr/math/bit.hpp>
 #include <wjr/math/bitwise.hpp>
 #include <wjr/math/shift.hpp>
+#include <wjr/memory/detail.hpp>
 #include <wjr/type_traits.hpp>
 
 #include <fmt/format.h>
 
 namespace wjr {
+
+namespace bitset_detail {
+// On baseline MSVC the STL dispatches to POPCNT at runtime. Import the overload
+// directly so the compiler can inline it inside the word loop.
+#if defined(WJR_COMPILER_MSVC) && defined(WJR_ARCH_X86) && !WJR_HAS_BUILTIN(POPCOUNT) &&           \
+    defined(__cpp_lib_bitops) && __cpp_lib_bitops >= 201907L
+using std::popcount;
+#else
+using wjr::popcount;
+#endif
+} // namespace bitset_detail
 
 template <size_t N>
 class bitset;
@@ -372,8 +391,7 @@ public:
     }
 
     constexpr bitset operator~() const noexcept {
-        bitset ret;
-
+        bitset ret(default_construct);
         for (size_t i = 0; i < bytes_size; ++i) {
             ret.m_data[i] = ~m_data[i];
         }
@@ -447,20 +465,20 @@ public:
     }
 
     friend constexpr bitset operator|(const bitset &lhs, const bitset &rhs) noexcept {
-        bitset ret(lhs);
-        ret |= rhs;
+        bitset ret(default_construct);
+        math::or_n(ret.m_data, lhs.m_data, rhs.m_data, bytes_size);
         return ret;
     }
 
     friend constexpr bitset operator&(const bitset &lhs, const bitset &rhs) noexcept {
-        bitset ret(lhs);
-        ret &= rhs;
+        bitset ret(default_construct);
+        math::and_n(ret.m_data, lhs.m_data, rhs.m_data, bytes_size);
         return ret;
     }
 
     friend constexpr bitset operator^(const bitset &lhs, const bitset &rhs) noexcept {
-        bitset ret(lhs);
-        ret ^= rhs;
+        bitset ret(default_construct);
+        math::xor_n(ret.m_data, lhs.m_data, rhs.m_data, bytes_size);
         return ret;
     }
 
@@ -488,10 +506,31 @@ public:
     WJR_PURE constexpr size_t count() const noexcept {
         size_t cnt = 0;
         for (size_t i = 0; i < bytes_size; ++i) {
-            cnt += popcount(m_data[i]);
+            cnt += bitset_detail::popcount(m_data[i]);
         }
 
         return cnt;
+    }
+
+    /// @brief Count common set bits without materializing a temporary bitset.
+    WJR_PURE constexpr size_t intersection_count(const bitset &other) const noexcept {
+        size_t cnt = 0;
+        for (size_t i = 0; i < bytes_size; ++i) {
+            cnt += bitset_detail::popcount(_logical_word(i) & other.m_data[i]);
+        }
+        return cnt;
+    }
+
+    /// @brief Visit set bit indices in ascending order. The visitor must not mutate this bitset.
+    template <typename F>
+    requires std::invocable<F &, size_t>
+    constexpr void for_each_set_bit(F &&visit) const
+        noexcept(std::is_nothrow_invocable_v<F &, size_t>) {
+        for (size_t i = 0; i < bytes_size; ++i) {
+            for (auto word = _logical_word(i); word != 0; word = clear_lowbit(word)) {
+                std::invoke(visit, i * bits + wjr::ctz(word));
+            }
+        }
     }
 
     WJR_PURE constexpr size_t countr_one() const noexcept {
@@ -529,18 +568,43 @@ public:
         return ret;
     }
 
+    /// @brief Write N characters, most significant bit first, without a terminator.
+    /// @pre The output has room for N characters and does not overlap this bitset.
+    template <typename Char>
+    constexpr Char *to_chars_unchecked(Char *out, Char elem0 = static_cast<Char>('0'),
+                                       Char elem1 = static_cast<Char>('1')) const noexcept {
+        size_t i = 0;
+        if constexpr (std::is_same_v<Char, char> && N >= 8 && is_little_endian) {
+            if (!std::is_constant_evaluated()) {
+                const auto bytes = std::as_bytes(std::span(m_data));
+                for (; i + 8 <= N; i += 8) {
+                    const auto byte = std::to_integer<uint8_t>(bytes[i / 8]);
+                    write_memory(out + N - i - 8, _expand_byte(byte, elem0, elem1));
+                }
+            }
+        }
+        for (; i < N; ++i) {
+            out[N - 1 - i] = test(i) ? elem1 : elem0;
+        }
+        return out + N;
+    }
+
     template <typename Char = char, typename Traits = std::char_traits<Char>,
               typename Alloc = std::allocator<Char>>
     WJR_CONSTEXPR20 std::basic_string<Char, Traits, Alloc>
     to_string(const Char elem0 = static_cast<Char>('0'),
               const Char elem1 = static_cast<Char>('1')) const {
+#if defined(__cpp_lib_string_resize_and_overwrite) &&                                              \
+    __cpp_lib_string_resize_and_overwrite >= 202110L
         std::basic_string<Char, Traits, Alloc> str;
-        str.reserve(N);
-
-        for (auto pos = N; pos > 0;) {
-            str.push_back(test(--pos) ? elem1 : elem0);
-        }
-
+        str.resize_and_overwrite(N, [&](Char *out, size_t) noexcept {
+            to_chars_unchecked(out, elem0, elem1);
+            return N;
+        });
+#else
+        std::basic_string<Char, Traits, Alloc> str(N, elem0);
+        to_chars_unchecked(str.data(), elem0, elem1);
+#endif
         return str;
     }
 
@@ -548,6 +612,23 @@ public:
     constexpr const bit_type *data() const noexcept { return m_data; }
 
 private:
+    static constexpr uint64_t _expand_byte(uint8_t byte, unsigned char zero,
+                                           unsigned char one) noexcept {
+        // Copies spaced nine bits apart put bits 7..0 at the top of successive bytes.
+        constexpr uint64_t ones = 0x0101010101010101ull;
+        const auto lanes = ((byte * 0x8040201008040201ull) >> 7) & ones;
+        return (zero * ones) ^ (lanes * (zero ^ one));
+    }
+
+    constexpr bit_type _logical_word(size_t i) const noexcept {
+        if constexpr (!full) {
+            if (i == bytes_size - 1) {
+                return m_data[i] & mask;
+            }
+        }
+        return m_data[i];
+    }
+
     bit_type m_data[bytes_size];
 };
 
@@ -716,9 +797,7 @@ constexpr bitset<N> &bitset<N>::operator>>=(size_t offset) noexcept {
 template <typename Char, typename Traits, size_t N>
 std::basic_ostream<Char, Traits> &operator<<(std::basic_ostream<Char, Traits> &os,
                                              const bitset<N> &bs) {
-    const auto &fac = std::use_facet<std::ctype<Char>>(os.getloc());
-    os << bs.to_string(fac.widen('0'), fac.widen('1'));
-    return os;
+    return os << bs.to_string(os.widen('0'), os.widen('1'));
 }
 
 } // namespace wjr

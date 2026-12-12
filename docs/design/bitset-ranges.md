@@ -28,3 +28,27 @@ algorithms do not replace those specialized operations.
 The range accessors and proxy operations allocate no memory and add no state to
 the bitset. Iterators and proxies borrow their bitset and must not outlive it.
 Their positions must be valid for the operation being performed.
+
+## Working with set bits and output buffers
+
+`for_each_set_bit` visits set indices in ascending order. It skips zero words
+and clears one bit per visit in a local copy of each word. It works best for
+sparse sets. A compiler can vectorize a dense per-bit loop more effectively
+for some operations. The visitor must leave the bitset unchanged and any
+exception it throws propagates to the caller.
+
+```cpp
+wjr::bitset<130> selected, available;
+selected.set(7).set(129);
+available.set(7);
+auto common = selected.intersection_count(available); // 1, no temporary bitset
+selected.for_each_set_bit([](std::size_t index) { /* use index */ });
+
+std::array<char, 130> text;
+auto end = selected.to_chars_unchecked(text.data(), '.', '#');
+```
+
+`to_chars_unchecked` writes exactly `N` characters in the same order as
+`to_string`, with no allocation or trailing null. It returns one past the last
+character. The caller supplies a non-overlapping buffer of at least `N`
+characters. All three operations ignore unused bits of the final word.
