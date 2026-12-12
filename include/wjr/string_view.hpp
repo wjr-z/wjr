@@ -3,8 +3,8 @@
  * @brief Non-owning operations on C++20 string views.
  */
 
-#ifndef WJR_STRING_VIEW_HPP__
-#define WJR_STRING_VIEW_HPP__
+#ifndef WJR_STRING_VIEW_HPP_INCLUDED
+#define WJR_STRING_VIEW_HPP_INCLUDED
 
 #include <optional>
 #include <string_view>
@@ -26,6 +26,8 @@ constexpr bool ends_with(std::basic_string_view<CharT, Traits> str,
 }
 
 /// @brief Remove a matching prefix. An empty prefix succeeds without advancing.
+/// @return True on a match. Otherwise the address and size of input are unchanged.
+/// @details At most prefix.size() character comparisons. No allocation.
 template <typename CharT, typename Traits>
 [[nodiscard]] constexpr bool
 consume_prefix(std::basic_string_view<CharT, Traits> &input,
@@ -38,6 +40,8 @@ consume_prefix(std::basic_string_view<CharT, Traits> &input,
 }
 
 /// @brief Remove a matching suffix. An empty suffix succeeds without advancing.
+/// @return True on a match. Otherwise the address and size of input are unchanged.
+/// @details At most suffix.size() character comparisons. No allocation.
 template <typename CharT, typename Traits>
 [[nodiscard]] constexpr bool
 consume_suffix(std::basic_string_view<CharT, Traits> &input,
@@ -51,6 +55,8 @@ consume_suffix(std::basic_string_view<CharT, Traits> &input,
 
 /// @brief Split at the first separator, preserving empty fields. Both views borrow input.
 /// @return std::nullopt when the separator is absent.
+/// @details Linear in input.size(), with constant extra space and no allocation.
+/// The input storage must remain valid while either returned field is used.
 template <typename CharT, typename Traits>
 [[nodiscard]] constexpr auto split_once(std::basic_string_view<CharT, Traits> input,
                                         std::type_identity_t<CharT> separator) noexcept
@@ -65,4 +71,4 @@ template <typename CharT, typename Traits>
 
 } // namespace wjr
 
-#endif // WJR_STRING_VIEW_HPP__
+#endif // WJR_STRING_VIEW_HPP_INCLUDED
