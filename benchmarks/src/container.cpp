@@ -1,6 +1,9 @@
 #include "detail.hpp"
 
 #include <array>
+#include <random>
+#include <ranges>
+#include <span>
 
 #include <wjr/bitset.hpp>
 #include <wjr/vector.hpp>
@@ -72,6 +75,52 @@ static void wjr_vector_emplace_back(benchmark::State &state) {
         benchmark::DoNotOptimize(vec);
     }
 }
+
+enum class vector_write { checked, unchecked, range, filter_resize };
+
+template <vector_write Mode>
+static void wjr_vector_reserved(benchmark::State &state) {
+    const auto n = static_cast<size_t>(state.range(0));
+    std::mt19937 random(42);
+    vector<uint32_t> input(n, default_construct);
+    for (auto &x : input) {
+        x = random();
+    }
+    vector<uint32_t> out;
+    out.reserve(n);
+    const auto transform = [](uint32_t x) { return x * 3u + 7u; };
+    for (auto _ : state) {
+        out.clear();
+        if constexpr (Mode == vector_write::range) {
+            out.append_range(std::span(input.data(), n) | std::views::transform(transform));
+        } else if constexpr (Mode == vector_write::filter_resize) {
+            out.resize(n, default_construct);
+            auto *dst = out.data();
+            size_t written = 0;
+            for (auto x : input) {
+                if (x & 1u) {
+                    dst[written++] = transform(x);
+                }
+            }
+            out.truncate(written);
+        } else {
+            for (auto x : input) {
+                if constexpr (Mode == vector_write::checked) {
+                    out.emplace_back(transform(x));
+                } else {
+                    out.unchecked_emplace_back(transform(x));
+                }
+            }
+        }
+        benchmark::DoNotOptimize(out);
+        benchmark::ClobberMemory();
+    }
+}
+
+BENCHMARK(wjr_vector_reserved<vector_write::checked>)->Arg(64)->Arg(4096);
+BENCHMARK(wjr_vector_reserved<vector_write::unchecked>)->Arg(64)->Arg(4096);
+BENCHMARK(wjr_vector_reserved<vector_write::range>)->Arg(64)->Arg(4096);
+BENCHMARK(wjr_vector_reserved<vector_write::filter_resize>)->Arg(64)->Arg(4096);
 
 BENCHMARK(wjr_vector_default_construct<int>);
 BENCHMARK(wjr_vector_default_construct<double>);
