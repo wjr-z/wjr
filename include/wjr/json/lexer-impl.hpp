@@ -1,6 +1,8 @@
 #ifndef WJR_JSON_LEXER_IMPL_HPP__
 #define WJR_JSON_LEXER_IMPL_HPP__
 
+#include <bit>
+
 #include <wjr/crtp/class_base.hpp>
 #include <wjr/span.hpp>
 
@@ -15,6 +17,41 @@ WJR_CONST WJR_INLINE_CONSTEXPR uint64_t calc_backslash(uint64_t B) noexcept {
     uint64_t even_series_codes_and_odd_bits = maybe_escaped_and_odd_bits - B;
 
     return even_series_codes_and_odd_bits ^ 0xAAAAAAAAAAAAAAAAULL;
+}
+
+// Speculative groups may exhaust the mask. Only the first popcount(mask)
+// offsets are consumed, so the value for an empty lane is immaterial.
+WJR_INTRINSIC_INLINE uint64_t write_token_group(uint32_t *out, uint32_t base,
+                                                uint64_t mask) noexcept {
+    // Each group starts with a real token, even when the last lanes are padding.
+    WJR_ASSUME(mask != 0);
+    for (unsigned i = 0; i < 4; ++i) {
+        out[i] = base + std::countr_zero(mask);
+        mask &= mask - 1;
+    }
+    return mask;
+}
+
+WJR_INTRINSIC_INLINE void write_tokens(uint32_t *out, uint32_t base, uint64_t mask,
+                                       int num) noexcept {
+    WJR_ASSUME(!(base & 0x3f));
+    mask = write_token_group(out, base, mask);
+    if (WJR_UNLIKELY(num <= 4)) {
+        return;
+    }
+    mask = write_token_group(out + 4, base, mask);
+    if (WJR_LIKELY(num <= 8)) {
+        return;
+    }
+    mask = write_token_group(out + 8, base, mask);
+    if (WJR_LIKELY(num <= 12)) {
+        return;
+    }
+    mask = write_token_group(out + 12, base, mask);
+    for (int i = 16; i < num; ++i) {
+        out[i] = base + std::countr_zero(mask);
+        mask &= mask - 1;
+    }
 }
 
 } // namespace lexer_detail
