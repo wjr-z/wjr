@@ -238,7 +238,8 @@ copy、fill、reverse、rotate、sort 等算法；迭代顺序和存储边界见
 
 `wjr/vector.hpp` 的 `wjr::vector` 和 `wjr::small_vector` 支持 `assign_range`、
 `append_range`、返回插入位置的 `insert_range` 与 `from_range` 构造，见
-[vector range modifiers](../design/vector-ranges.md)。
+[vector range modifiers](../design/vector-ranges.md)。字节和整数输出可使用
+[有界写入接口](../design/vector-overwrite.md)。
 
 ## 使用方式
 
