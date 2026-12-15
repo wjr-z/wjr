@@ -104,8 +104,10 @@ WJR_CONST WJR_INTRINSIC_CONSTEXPR bool has_single_bit(T n) noexcept {
  */
 template <nonbool_unsigned_integral T>
 WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int countl_zero(T x) noexcept {
-    // If not use __builtin_clz and use popcount, then don't need to handle
-    // zero.
+    if constexpr (math_detail::use_std_countl_zero<T>) {
+        return std::countl_zero(static_cast<uint64_t>(x));
+    }
+
 #if defined(WJR_CLZ_NOT_FULL)
     if (WJR_UNLIKELY(x == 0)) {
         return std::numeric_limits<T>::digits;
