@@ -31,27 +31,18 @@ namespace wjr {
     #define WJR_STRINF_RESIZE_AND_OVERWRITE 0
 #endif
 
-#if WJR_STRINF_RESIZE_AND_OVERWRITE >= 202110L
-template <typename CharT, typename Traits, typename Alloc>
-WJR_INTRINSIC_INLINE void
-_uninitialized_resize(std::basic_string<CharT, Traits, Alloc> &str,
-                      typename std::basic_string<CharT, Traits, Alloc>::size_type sz) {
-    // The caller writes the new characters after this function returns. A
-    // resize_and_overwrite callback must finish initializing them before
-    // returning, and its buffer size can exceed the requested length.
-    str.resize(sz);
-}
-
-    #define __WJR_REGISTER_STRING_UNINITIALIZED_RESIZE_CLASS(...)
-    #define __WJR_REGISTER_STRING_UNINITIALIZED_RESIZE_TEMPLATE(...)
-    #define __WJR_REGISTER_STRING_UNINITIALIZED_RESIZE_HACKER(...)
-
-#elif (defined(__clang_major__) && __clang_major__ <= 11) || (defined(_MSC_VER) && _MSC_VER <= 1920)
+// resize_and_overwrite requires all returned characters to be initialized
+// inside the callback. These callers write later, so use the registered
+// length setters in both C++20 and C++23.
+#if (defined(__clang_major__) && __clang_major__ <= 11) || (defined(_MSC_VER) && _MSC_VER <= 1920)
     #undef WJR_HAS_FEATURE_STRING_UNINITIALIZED_RESIZE
 #elif defined(__GLIBCXX__) || defined(_LIBCPP_VERSION) || defined(_MSVC_STL_VERSION)
 
 template <typename Container>
-void string_set_length_hacker(Container &bank, typename Container::size_type sz);
+void string_set_length_hacker(Container &bank, typename Container::size_type sz) {
+    // Unregistered custom traits/allocators have no private length setter.
+    bank.resize(sz);
+}
 
     #if defined(__GLIBCXX__) || defined(_LIBCPP_VERSION)
         #define __WJR_REGISTER_STRING_UNINITIALIZED_RESIZE_CLASS(Name, Container)                  \
@@ -114,7 +105,7 @@ _uninitialized_resize(std::basic_string<CharT, Traits, Alloc> &str,
     #else
     str.reserve(sz);
     string_set_length_hacker(str, sz);
-        #if !defined(__GLIBCXX__) && !defined(_LIBCPP_VERSION)
+        #if !defined(__GLIBCXX__)
     str[sz] = CharT{};
         #endif
     #endif // WJR_HAS_ADDRESS_SANITIZER
@@ -148,26 +139,23 @@ struct _uninitialized_append_fn_impl : append_fn_impl_base<Container> {
 };
 
     #if WJR_STRINF_RESIZE_AND_OVERWRITE >= 202110L
+// Preserve the C++23 tagged overloads for unregistered basic_string types.
 template <typename Char, typename Traits, typename Alloc>
 struct resize_fn_impl<std::basic_string<Char, Traits, Alloc>>
     : _uninitialized_resize_fn_impl<std::basic_string<Char, Traits, Alloc>> {};
 template <typename Char, typename Traits, typename Alloc>
 struct append_fn_impl<std::basic_string<Char, Traits, Alloc>>
     : _uninitialized_append_fn_impl<std::basic_string<Char, Traits, Alloc>> {};
-
-        #define WJR_REGISTER_STRING_UNINITIALIZED_RESIZE(Name, Container)
-    #else
-
-        #define WJR_REGISTER_STRING_UNINITIALIZED_RESIZE(Name, Container)                          \
-            __WJR_REGISTER_STRING_UNINITIALIZED_RESIZE_CLASS(Name, Container);                     \
-            __WJR_REGISTER_STRING_UNINITIALIZED_RESIZE_TEMPLATE(Name, Container);                  \
-            __WJR_REGISTER_STRING_UNINITIALIZED_RESIZE_HACKER(Name, Container);                    \
-            template <>                                                                            \
-            struct resize_fn_impl<Container> : _uninitialized_resize_fn_impl<Container> {};        \
-            template <>                                                                            \
-            struct append_fn_impl<Container> : _uninitialized_append_fn_impl<Container> {}
-
     #endif
+
+    #define WJR_REGISTER_STRING_UNINITIALIZED_RESIZE(Name, Container)                              \
+        __WJR_REGISTER_STRING_UNINITIALIZED_RESIZE_CLASS(Name, Container);                         \
+        __WJR_REGISTER_STRING_UNINITIALIZED_RESIZE_TEMPLATE(Name, Container);                      \
+        __WJR_REGISTER_STRING_UNINITIALIZED_RESIZE_HACKER(Name, Container);                        \
+        template <>                                                                                \
+        struct resize_fn_impl<Container> : _uninitialized_resize_fn_impl<Container> {};            \
+        template <>                                                                                \
+        struct append_fn_impl<Container> : _uninitialized_append_fn_impl<Container> {}
 
 #else
     #define WJR_REGISTER_STRING_UNINITIALIZED_RESIZE(Name, Container)
@@ -178,6 +166,10 @@ using default_string = std::basic_string<char, std::char_traits<char>, std::allo
 }
 
 WJR_REGISTER_STRING_UNINITIALIZED_RESIZE(default_string, string_detail::default_string);
+WJR_REGISTER_STRING_UNINITIALIZED_RESIZE(default_wstring, std::wstring);
+WJR_REGISTER_STRING_UNINITIALIZED_RESIZE(default_u8string, std::u8string);
+WJR_REGISTER_STRING_UNINITIALIZED_RESIZE(default_u16string, std::u16string);
+WJR_REGISTER_STRING_UNINITIALIZED_RESIZE(default_u32string, std::u32string);
 
 template <typename Char, typename Traits, typename Alloc>
 struct get_relocate_mode<std::basic_string<Char, Traits, Alloc>> {
