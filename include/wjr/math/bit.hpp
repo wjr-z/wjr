@@ -133,7 +133,10 @@ WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int countr_zero(T x) noexcept {
     // redundant branches when several dependent scans are inlined.
     if constexpr (std::numeric_limits<T>::digits == 64) {
         if (!is_constant_evaluated()) {
-            return static_cast<int>(_tzcnt_u64(x));
+            const auto result = _tzcnt_u64(x);
+            // Preserve the range when a caller widens the int result again.
+            WJR_ASSUME(result <= 64);
+            return static_cast<int>(result);
         }
     }
 #endif
