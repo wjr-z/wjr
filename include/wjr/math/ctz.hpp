@@ -10,6 +10,9 @@
 #ifndef WJR_MATH_CTZ_HPP__
 #define WJR_MATH_CTZ_HPP__
 
+#include <bit>
+#include <type_traits>
+
 #include <wjr/assert.hpp>
 #include <wjr/concept/integral.hpp>
 #include <wjr/math/popcount.hpp>
@@ -96,36 +99,17 @@ WJR_CONST WJR_INTRINSIC_INLINE int builtin_ctz(T x) noexcept {
 #endif
 
 /**
- * @brief Fast count trailing zeros
- *
- * @details Very fast even on non-optimized platforms by using a De Bruijn
- * sequence. \n Try __builtin_clz if available, otherwise fallback to a portable
- * implementation. \n In fallback_clz, use popcount and lowbit if POPCOUNT and
- * POPCNT are available, make sure popcount is fast. \n Then use De Bruijn
- * sequence, just a bit slower than popcount + lowbit.
+ * @brief Count trailing zeros of a nonzero value.
+ * @pre x != 0. Use countr_zero when zero is possible.
  *
  * @tparam T Must be an unsigned integral type
  */
 template <nonbool_unsigned_integral T>
 WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int ctz(T x) noexcept {
-    int ans;
-#if WJR_HAS_BUILTIN(CTZ)
-    if (is_constant_evaluated()) {
-        ans = fallback_ctz(x);
-    } else {
-        ans = builtin_ctz(x);
-    }
-#else
-    ans = fallback_ctz(x);
-#endif
-
 #if defined(WJR_CTZ_NOT_FULL)
-    WJR_ASSUME(ans >= 0 && ans < std::numeric_limits<T>::digits);
-#else
-    WJR_ASSUME(ans >= 0 && ans <= std::numeric_limits<T>::digits);
+    WJR_ASSUME(x != 0);
 #endif
-
-    return ans;
+    return std::countr_zero(static_cast<std::make_unsigned_t<T>>(x));
 }
 
 } // namespace wjr

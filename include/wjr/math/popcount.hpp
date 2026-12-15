@@ -10,6 +10,9 @@
 #ifndef WJR_MATH_POPCOUNT_HPP__
 #define WJR_MATH_POPCOUNT_HPP__
 
+#include <bit>
+#include <type_traits>
+
 #include <wjr/concept/integral.hpp>
 #include <wjr/math/detail.hpp>
 
@@ -19,10 +22,6 @@
         #define WJR_HAS_BUILTIN_POPCOUNT WJR_HAS_DEF
     #elif defined(_MSC_VER)
         #define WJR_HAS_BUILTIN_POPCOUNT WJR_HAS_SIMD_DEF
-    #endif
-
-    #if WJR_HAS_BUILTIN(POPCOUNT) == WJR_SIMD_DEF_VAR
-        #include <wjr/arch/x86/simd/intrin.hpp>
     #endif
 
 #endif
@@ -90,60 +89,40 @@ constexpr int popcount(T x) noexcept {
 }
 } // namespace constant
 
-#if WJR_HAS_BUILTIN(POPCOUNT)
-
-template <typename T>
-WJR_CONST WJR_INTRINSIC_INLINE int builtin_popcount(T x) noexcept {
-    constexpr auto nd = std::numeric_limits<T>::digits;
-    #if WJR_HAS_BUILTIN(POPCOUNT) == 1
-    if constexpr (nd < 32) {
-        return builtin_popcount(static_cast<uint32_t>(x));
-    } else {
-        if constexpr (nd <= std::numeric_limits<unsigned int>::digits) {
-            return __builtin_popcount(x);
-        } else if constexpr (nd <= std::numeric_limits<unsigned long>::digits) {
-            return __builtin_popcountl(x);
-        } else if constexpr (nd <= std::numeric_limits<unsigned long long>::digits) {
-            return __builtin_popcountll(x);
-        } else {
-            static_assert(nd <= 64, "not support yet");
-        }
-    }
-    #else
-    if constexpr (nd < 32) {
-        return builtin_popcount(static_cast<uint32_t>(x));
-    } else {
-        if constexpr (nd <= 32) {
-            return static_cast<int>(__popcnt(x));
-        } else if constexpr (nd <= 64) {
-            return static_cast<int>(__popcnt64(x));
-        } else {
-            static_assert(nd <= 64, "not support yet");
-        }
-    }
-
-    #endif // WJR_HAS_BUILTIN(POPCOUNT)
-}
-
-#endif
-
 template <typename T>
 WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int popcount_impl(T x) noexcept {
-    if WJR_BUILTIN_CONSTANT_CONSTEXPR (WJR_BUILTIN_CONSTANT_P_TRUE(is_zero_or_single_bit(x))) {
-        return x != 0;
-    }
-
-#if WJR_HAS_BUILTIN(POPCOUNT)
-    if (is_constant_evaluated() || WJR_BUILTIN_CONSTANT_P(x)) {
-        return fallback_popcount(x);
-    }
-
-    return builtin_popcount(x);
-#else
+#if defined(WJR_COMPILER_GCC) && !WJR_HAS_BUILTIN(POPCOUNT)
+    // GCC can lower std::popcount to an out-of-line libgcc call on baseline targets.
     return fallback_popcount(x);
+#else
+    // Widen narrow operands on MSVC to avoid a partial-register POPCNT.
+    using U = std::make_unsigned_t<T>;
+    #if defined(WJR_COMPILER_MSVC) && defined(WJR_ARCH_X86)
+    if constexpr (sizeof(U) < sizeof(unsigned)) {
+        return std::popcount(static_cast<unsigned>(x));
+    }
+    #endif
+    return std::popcount(static_cast<U>(x));
 #endif
 }
 
+#if WJR_HAS_BUILTIN(POPCOUNT)
+template <typename T>
+WJR_CONST WJR_INTRINSIC_INLINE int builtin_popcount(T x) noexcept {
+    return popcount_impl(x);
+}
+#endif
+
+#if defined(WJR_COMPILER_MSVC) && defined(WJR_ARCH_X86) && !WJR_HAS_SIMD(AVX2)
+// Import the STL overload directly so MSVC can inline its runtime POPCNT dispatch
+// in word loops. Keep the wider WJR character-type domain below.
+using std::popcount;
+template <nonbool_unsigned_integral T>
+requires(!requires(T value) { std::popcount(value); })
+WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int popcount(T x) noexcept {
+    return popcount_impl(x);
+}
+#else
 /**
  * @brief Count the number of set bits (population count)
  *
@@ -156,10 +135,9 @@ WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int popcount_impl(T x) noexcept {
  */
 template <nonbool_unsigned_integral T>
 WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int popcount(T x) noexcept {
-    const int ret = popcount_impl(x);
-    WJR_ASSUME(0 <= ret && ret <= std::numeric_limits<T>::digits);
-    return ret;
+    return popcount_impl(x);
 }
+#endif
 
 } // namespace wjr
 

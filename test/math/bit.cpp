@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <bit>
+
 #include <wjr/math/bit.hpp>
 
 using namespace wjr;
@@ -55,6 +57,20 @@ TEST(bit, wider_values) {
     expect_bits<uint32_t>(0x0001'0000U, 15, 16, 0, 0, 17, 0x0001'0000U, 0x0001'0000U);
     expect_bits<uint64_t>(0x8000'0000'0000'0000ULL, 0, 63, 1, 0, 64, 0x8000'0000'0000'0000ULL,
                           0x8000'0000'0000'0000ULL);
+}
+
+TEST(bit, narrow_counts) {
+    for (unsigned i = 0; i <= UINT16_MAX; ++i) {
+        const auto x = static_cast<uint16_t>(i);
+        ASSERT_EQ(wjr::popcount(x), std::popcount(x));
+        ASSERT_EQ(wjr::countl_zero(x), std::countl_zero(x));
+        ASSERT_EQ(wjr::countr_zero(x), std::countr_zero(x));
+        ASSERT_EQ(wjr::bit_floor(x), std::bit_floor(x));
+        if (x != 0) {
+            ASSERT_EQ(wjr::clz(x), std::countl_zero(x));
+            ASSERT_EQ(wjr::ctz(x), std::countr_zero(x));
+        }
+    }
 }
 
 TEST(bit, single_bit) {
