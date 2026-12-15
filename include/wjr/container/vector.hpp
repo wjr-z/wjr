@@ -73,6 +73,7 @@
 #include <algorithm>
 #include <cstring>
 #include <memory>
+#include <new>
 #include <stdexcept>
 
 #include <wjr/compressed_pair.hpp>
@@ -569,6 +570,17 @@ public:
     WJR_PURE constexpr const_pointer data() const noexcept { return m_data; }
 
 private:
+    template <typename>
+    friend class basic_vector;
+
+    // Save the allocation before starting the inline array lifetime over m_capacity.
+    grow_storage_type _release_to_inline() noexcept {
+        grow_storage_type heap{m_data, m_size, m_capacity};
+        ::new (static_cast<void *>(m_storage)) std::byte[sizeof(m_storage)];
+        _reset_small();
+        return heap;
+    }
+
     bool _is_small() const noexcept { return m_data == _get_storage(); }
     bool _is_large() const noexcept { return !_is_small(); }
     void _reset_small() noexcept { m_data = _get_storage(); }
@@ -1057,39 +1069,81 @@ public:
         _resize(new_size, val);
     }
 
-    /**
-     * @todo designed shrink_to_fit for storage.
-     */
-    WJR_CONSTEXPR20 void shrink_to_fit() {
+private:
+    static constexpr bool _has_inline_buffer = requires(storage_type &s, size_type n) {
+        { s._is_small() } noexcept;
+        { storage_type::_is_small_capacity(n) } noexcept;
+        { s._release_to_inline() } noexcept;
+    };
+
+    // MinGW GCC otherwise saves the heap path's registers even for an inline no-op.
+#if defined(WJR_COMPILER_GCC) && defined(WJR_OS_WINDOWS)
+    WJR_NOINLINE
+#endif
+    WJR_CONSTEXPR20 void _shrink_allocated()
+    requires(is_reallocatable::value && !has_vector_storage_shrink_to_fit_v<storage_type>)
+    {
+        const size_type _size = size();
+        if constexpr (_has_inline_buffer) {
+            if (WJR_LIKELY(storage_type::_is_small_capacity(_size))) {
+                // An empty allocation can always be released, even for throwing moves.
+                if (!_is_nothrow_relocation && _size != 0)
+                    return;
+                auto &al = _get_allocator();
+                auto heap = get_storage()._release_to_inline();
+                if constexpr (_is_nothrow_relocation) {
+                    uninitialized_relocate_n_restrict_using_allocator(heap.data(), _size, data(),
+                                                                      al);
+                }
+                heap.deallocate(al);
+                return;
+            }
+        } else if (_size == 0) {
+            _deallocate();
+            storage_type new_storage;
+            _take_storage(new_storage);
+            return;
+        }
+
+        // A remaining shrink stays on the heap. Avoid a full inline temporary.
+        using shrink_storage =
+            std::conditional_t<_has_inline_buffer, _grow_storage_type, storage_type>;
+        if (_size < capacity()) {
+            if constexpr (_is_nothrow_relocation && _is_nothrow_take_storage_impl<shrink_storage>) {
+                auto &al = _get_allocator();
+                shrink_storage new_storage;
+                uninitialized_construct(new_storage, _size, _size);
+
+                WJR_ASSUME(_size != 0);
+                uninitialized_relocate_n_restrict_using_allocator(data(), _size, new_storage.data(),
+                                                                  al);
+                _deallocate_nonnull();
+                _take_storage(new_storage);
+            } else {
+                if constexpr (!_has_inline_buffer &&
+                              !std::is_same_v<_grow_storage_type, storage_type>) {
+                    /** @note A nonbinding shrink must not risk a throwing transfer into SSO. */
+                    const storage_type empty_storage;
+                    if (_size <= empty_storage.capacity())
+                        return;
+                }
+                _reallocate_guarded(_size);
+            }
+        }
+    }
+
+public:
+    /// @brief Request smaller storage without changing the number of elements.
+    /// @note Keep heap storage when relocation into the inline buffer could throw.
+    WJR_INTRINSIC_CONSTEXPR20 void shrink_to_fit() {
         if constexpr (has_vector_storage_shrink_to_fit_v<storage_type>) {
             get_storage().shrink_to_fit();
         } else if constexpr (is_reallocatable::value) {
-            const size_type _size = size();
-            if (_size == 0) {
-                _deallocate();
-                storage_type new_storage;
-                _take_storage(new_storage);
-            } else if (_size < capacity()) {
-                if constexpr (_is_nothrow_relocation && _is_nothrow_take_storage) {
-                    auto &al = _get_allocator();
-                    storage_type new_storage;
-                    uninitialized_construct(new_storage, _size, _size);
-
-                    WJR_ASSUME(_size != 0);
-                    uninitialized_relocate_n_restrict_using_allocator(data(), _size,
-                                                                      new_storage.data(), al);
-                    _deallocate_nonnull();
-                    _take_storage(new_storage);
-                } else {
-                    if constexpr (!std::is_same_v<_grow_storage_type, storage_type>) {
-                        /** @note A nonbinding shrink must not risk a throwing transfer into SSO. */
-                        const storage_type empty_storage;
-                        if (_size <= empty_storage.capacity())
-                            return;
-                    }
-                    _reallocate_guarded(_size);
-                }
+            if constexpr (_has_inline_buffer) {
+                if (WJR_LIKELY(get_storage()._is_small()))
+                    return;
             }
+            _shrink_allocated();
         }
     }
 
