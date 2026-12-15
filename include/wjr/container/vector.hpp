@@ -71,9 +71,14 @@
 #define WJR_CONTAINER_VECTOR_HPP__
 
 #include <algorithm>
+#include <concepts>
+#include <cstddef>
 #include <cstring>
+#include <functional>
+#include <limits>
 #include <memory>
 #include <stdexcept>
+#include <type_traits>
 
 #include <wjr/compressed_pair.hpp>
 #include <wjr/concept/ranges_base.hpp>
@@ -653,6 +658,33 @@ struct get_grow_storage<Storage, std::void_t<typename Storage::grow_storage_type
 template <typename Storage>
 using get_grow_storage_t = typename get_grow_storage<Storage>::type;
 } // namespace detail
+
+namespace vector_detail {
+template <typename Storage>
+inline constexpr bool supports_buffer_write = false;
+
+template <typename T>
+inline constexpr bool supports_buffer_write<default_vector_storage<T, std::allocator<T>>> = true;
+
+template <typename T>
+inline constexpr bool supports_buffer_write<fixed_vector_storage<T, std::allocator<T>>> = true;
+
+template <typename T, size_t N>
+inline constexpr bool supports_buffer_write<small_vector_storage<T, N, std::allocator<T>>> = true;
+
+template <typename T, size_t N>
+inline constexpr bool supports_buffer_write<inplace_vector_storage<T, N>> = true;
+
+template <typename Op, typename T, typename Size, typename Storage>
+concept buffer_writer =
+    (std::integral<T> || std::same_as<T, std::byte>) && !std::same_as<T, bool> &&
+    supports_buffer_write<Storage> && std::is_nothrow_invocable_v<Op, T *, Size> &&
+    std::integral<std::invoke_result_t<Op, T *, Size>> &&
+    !std::same_as<std::invoke_result_t<Op, T *, Size>, bool> &&
+    (std::numeric_limits<std::invoke_result_t<Op, T *, Size>>::digits <=
+     std::numeric_limits<Size>::digits);
+
+} // namespace vector_detail
 
 WJR_REGISTER_HAS_TYPE(vector_storage_deallocate_nonnull,
                       std::declval<Storage>().deallocate_nonnull(std::declval<Alty &>()), Storage,
@@ -1522,6 +1554,68 @@ public:
     }
 
     WJR_CONSTEXPR20 void push_back(default_construct_t) { emplace_back(default_construct); }
+
+private:
+    template <typename Op>
+    size_type _write_buffer(size_type offset, size_type bound, Op &&op) noexcept {
+        pointer first = data() + offset;
+        // Start lifetimes even in inline storage. Default initialization leaves bytes untouched.
+        if (bound != 0) {
+            std::uninitialized_default_construct_n(first, bound);
+        }
+        const auto count = std::invoke(std::forward<Op>(op), pointer(first), size_type(bound));
+        const auto written = static_cast<size_type>(count);
+        if constexpr (std::is_signed_v<decltype(count)>) {
+            WJR_ASSERT_ASSUME_L2(count >= 0);
+        }
+        WJR_ASSERT_ASSUME_L2(written <= bound);
+        if (written != bound) {
+            std::destroy_n(first + written, bound - written);
+        }
+        _get_size() = offset + written;
+        return written;
+    }
+
+public:
+    /**
+     * @brief Replace the contents using one nonthrowing call to op(data(), capacity()).
+     * @pre Write only inside the supplied buffer, initialize the returned prefix and return
+     * a count in [0, capacity()]. Do not reenter the vector or retain the pointer after the call.
+     * @return The new size. A zero capacity still invokes op once.
+     * @details No allocation or zero fill. All prior element references are invalidated.
+     */
+    template <typename Op>
+    requires vector_detail::buffer_writer<Op, value_type, size_type, storage_type>
+    size_type overwrite_buffer(Op &&op) noexcept {
+        return _write_buffer(0, capacity(), std::forward<Op>(op));
+    }
+
+    /**
+     * @brief Append up to bound elements using one nonthrowing call to op(tail, bound).
+     * @pre Follow the overwrite_buffer writer contract for the supplied tail only.
+     * @return Number appended. The original prefix is preserved.
+     * @throws std::length_error if the bound cannot fit, or propagates allocation failure
+     * before invoking the writer.
+     * @details No allocation with enough spare capacity. Growth invalidates all references.
+     */
+    template <typename Op>
+    requires vector_detail::buffer_writer<Op, value_type, size_type, storage_type>
+    size_type append_and_overwrite(size_type bound, Op &&op) {
+        const size_type offset = size();
+        if (WJR_UNLIKELY(bound > capacity() - offset)) {
+            if constexpr (is_reallocatable::value) {
+                const auto limit = std::min<size_type>(std::numeric_limits<difference_type>::max(),
+                                                       _Alty_traits::max_size(_get_allocator()));
+                if (bound > limit - offset) {
+                    WJR_THROW(std::length_error("vector::append_and_overwrite: size overflow"));
+                }
+                _reserve_checked_impl(offset + bound);
+            } else {
+                WJR_THROW(std::length_error("vector::append_and_overwrite: insufficient capacity"));
+            }
+        }
+        return _write_buffer(offset, bound, std::forward<Op>(op));
+    }
 
     WJR_CONSTEXPR20 basic_vector &append(const value_type &val) {
         emplace_back(val);

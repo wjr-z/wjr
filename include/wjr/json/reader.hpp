@@ -22,9 +22,9 @@ public:
     void read(std::string_view input) {
         m_input = input;
         m_lexer.emplace(input);
+        m_tokens.clear();
         m_tokens.reserve(std::min<size_t>(size(), threshold) + extra_memory);
-        m_ptr = m_tokens.begin_unsafe();
-        m_tokens.get_storage().size() = 0;
+        m_ptr = m_tokens.data();
     }
 
     WJR_CONSTEXPR20 const_pointer data() const noexcept { return m_input.data(); }
@@ -38,22 +38,25 @@ public:
      * @return uint32_t Return -1 if failed.
      */
     uint32_t get() noexcept {
-        if (WJR_UNLIKELY(m_ptr == m_tokens.end_unsafe())) {
+        auto *next = m_ptr;
+        if (WJR_UNLIKELY(next == m_tokens.end_unsafe())) {
             if (WJR_UNLIKELY(m_lexer->begin() == m_lexer->end())) {
                 return npos;
             }
 
-            auto result =
-                m_lexer->read(m_tokens.begin_unsafe(), m_tokens.capacity() - extra_memory);
+            const auto result =
+                m_tokens.overwrite_buffer([this](uint32_t *tokens, size_t capacity) noexcept {
+                    return m_lexer->read(tokens, static_cast<size_type>(capacity - extra_memory));
+                });
+            next = m_tokens.data();
             if (WJR_UNLIKELY(result == 0)) {
+                m_ptr = next;
                 return npos;
             }
-
-            m_ptr = m_tokens.begin_unsafe();
-            m_tokens.get_storage().size() = result;
         }
 
-        return *m_ptr++;
+        m_ptr = next + 1;
+        return *next;
     }
 
 private:
