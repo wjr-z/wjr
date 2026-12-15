@@ -219,6 +219,14 @@ public:
     WJR_PURE constexpr pointer data() noexcept { return m_storage.m_data; }
     WJR_PURE constexpr const_pointer data() const noexcept { return m_storage.m_data; }
 
+private:
+    template <typename>
+    friend class basic_vector;
+
+    // The append path can use these directly without rebuilding pointers from distances.
+    constexpr pointer _append_end() noexcept { return m_storage.m_end; }
+    constexpr pointer _append_limit() noexcept { return m_storage.m_buffer; }
+
 protected:
     Data m_storage;
 };
@@ -1243,20 +1251,72 @@ public:
     constexpr const_pointer data() const noexcept { return get_storage().data(); }
     constexpr const_pointer cdata() const noexcept { return data(); }
 
+private:
+    constexpr pointer _append_end() noexcept {
+        if constexpr (requires { get_storage()._append_end(); }) {
+            return get_storage()._append_end();
+        } else {
+            return end_unsafe();
+        }
+    }
+
+    constexpr pointer _append_limit() noexcept {
+        if constexpr (requires { get_storage()._append_limit(); }) {
+            return get_storage()._append_limit();
+        } else {
+            return buf_end_unsafe();
+        }
+    }
+
+    template <typename... Args>
+    WJR_INTRINSIC_CONSTEXPR20 reference _construct_back(pointer last, Args &&...args) {
+        wjr::uninitialized_construct_using_allocator(last, _get_allocator(),
+                                                     std::forward<Args>(args)...);
+        ++_get_size();
+        return *last;
+    }
+
+public:
     template <typename... Args>
     WJR_CONSTEXPR20 reference emplace_back(Args &&...args) {
-        const pointer _end = end_unsafe();
-        const pointer _buf_end = buf_end_unsafe();
-
-        if (WJR_LIKELY(_end != _buf_end)) {
-            wjr::uninitialized_construct_using_allocator(_end, _get_allocator(),
-                                                         std::forward<Args>(args)...);
-            ++_get_size();
-        } else {
-            _realloc_insert_at_end(std::forward<Args>(args)...);
+        const pointer last = _append_end();
+        if (WJR_LIKELY(last != _append_limit())) {
+            return _construct_back(last, std::forward<Args>(args)...);
         }
-
+        _realloc_insert_at_end(std::forward<Args>(args)...);
         return back();
+    }
+
+    /**
+     * @brief Construct one element in existing storage and return its reference.
+     * @pre size() < capacity(). The vector never grows during this operation.
+     * @throws Propagates construction failures without advancing the size.
+     * @details Constant time, one allocator-aware construction.
+     */
+    template <typename... Args>
+    requires(std::is_constructible_v<value_type, Args...> ||
+             !is_trivially_allocator_construct_v<_Alty, value_type, Args...>)
+    WJR_CONSTEXPR20 reference unchecked_emplace_back(Args &&...args) {
+        const pointer last = _append_end();
+        const pointer limit = _append_limit();
+        WJR_ASSERT_ASSUME_L2(last != limit);
+        return _construct_back(last, std::forward<Args>(args)...);
+    }
+
+    /// @brief Copy into reserved storage. Same contract as unchecked_emplace_back(val).
+    /// @pre size() < capacity().
+    WJR_CONSTEXPR20 reference unchecked_push_back(const value_type &val)
+    requires requires { unchecked_emplace_back(val); }
+    {
+        return unchecked_emplace_back(val);
+    }
+
+    /// @brief Move into reserved storage. Same contract as unchecked_emplace_back(std::move(val)).
+    /// @pre size() < capacity().
+    WJR_CONSTEXPR20 reference unchecked_push_back(value_type &&val)
+    requires requires { unchecked_emplace_back(std::move(val)); }
+    {
+        return unchecked_emplace_back(std::move(val));
     }
 
     WJR_CONSTEXPR20 void push_back(const value_type &val) { emplace_back(val); }

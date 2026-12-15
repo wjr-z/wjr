@@ -242,3 +242,40 @@ docs/design/references/vector-emplace-codegen.cpp`. For the reference, place
 overlay and put that overlay first. Keep the compiler, ISA and exception flags
 equal. Linux CI provides the compiler and ASan coverage; local Windows EH testing
 uses ordinary Release builds rather than the affected Clang 18 ASan runtime.
+
+## Appending one element with proven spare capacity
+
+Include `<wjr/vector.hpp>`. Use `emplace_back` or `push_back` by default. When a
+bound is known, reserve once before a loop. For a sized transformation,
+`append_range` can already use a single growth check.
+
+```cpp
+wjr::vector<int> positives;
+positives.reserve(input.size());
+for (int x : input) {
+    if (x > 0) {
+        positives.unchecked_push_back(x);
+    }
+}
+```
+
+The names and reference results follow the
+[standard draft's inplace_vector modifiers](https://eel.is/c++draft/inplace.vector.modifiers).
+WJR provides these operations in C++20 on `basic_vector`, including its dynamic,
+small, fixed and inplace variants. The signatures are
+
+```cpp
+template<class... Args> reference unchecked_emplace_back(Args&&... args);
+reference unchecked_push_back(const value_type& value);
+reference unchecked_push_back(value_type&& value);
+```
+
+Every call requires `size() < capacity()`. Violating this precondition is undefined
+behavior. In particular, reserve cannot enlarge fixed or inplace storage.
+The element must be constructible from the forwarded arguments, directly or via
+the allocator's construction hook. Both push overloads delegate to emplacement.
+The operation constructs one element in constant time with no vector allocation,
+returns a reference to it and invalidates the old end iterator. Existing element
+addresses stay valid. If construction throws, size and capacity stay unchanged.
+Side effects of the constructor on its arguments, including moved-from elements,
+are not rolled back. Element constructors and allocator hooks can allocate or throw.
