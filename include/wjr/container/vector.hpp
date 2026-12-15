@@ -1,58 +1,19 @@
 /**
  * @file vector.hpp
  * @author wjr
- * @brief
- * @details
- * Functions that need to be implemented:
- * - storage() noexcept
- *  Should not allocate any memmory. By default, it is just trivial.
+ * @brief Contiguous vectors with a compile-time storage policy.
+ * @details See vector_detail::storage for the common representation. Storage
+ * defaults to an empty state without allocation. The vector manages element
+ * lifetimes and calls deallocate or the optional destroy_and_deallocate hook.
  *
- * - ~storage() noexcept
- *  Don't need to destroy/deallocate. By default, it is just trivial.
+ * uninitialized_construct(other, size, capacity, allocator) publishes allocation
+ * metadata only on success. take_storage(other, allocator) transfers ownership
+ * and leaves the source safe for destruction. An optional grow_storage_type
+ * may hold a temporary allocation without the owner's inline buffer.
  *
- * - void deallocate(_Alty& al) noexcept(optional)
- *  Use `al` to deallocate, don't need to set `empty` state.
- *
- * - [optional] void deallocate_nonnul(_Alty& al) noexcept(optional)
- *  Similar to deallocate , but ensure that it is definitely not an `empty` state.
- *  If this function is not provided, it will be used by default: \n
- *  ```cpp
- *  deallocate();
- *  ```
- *  Low frequency of use, therefore it is an optional implementation
- *
- * - [optional] void destroy_and_deallocate(_Alty& al) noexcept(optional)
- *  Use `al` to destroy and then deallocate, don't need to set `empty` state. \n
- *  For some cases, perhaps destroy and dispose can be merged for optimization. \n
- *  If this function is not provided, it will be used by default: \n
- *  ```cpp
- *  destroy(); deallocate();
- *  ```
- *
- * - [static] void uninitialized_construct(storage_type &other, size_type size,
- * size_type capacity, _Alty& al) noexcept(optional)
- *  Construct a storage of other from this storage, this function can be static. \n
- *  Ensure that the capacity is not zero. If allocation throws, leave `other`
- *  unchanged; publish its size and allocation metadata only after success.
- *
- * - void take_storage(storage& other, _Alty& al) noexcept(optional)
- *  take the storage from other and set other to `empty` state. \n
- *  The `other` storage, it should be able to ensure the correct execution of
- * destroy_and_deallocate! But it do not guarantee any other functions, such as
- * destroy/deallocate/deallocate_nonnull, size(), capacity() ...
- *
- * - void swap_storage(storage& other, _Alty& al) noexcept(optional)
- *  Swap the storage with other. \n
- *  For most cases, it should comply with standards, such as not causing iterators to fail. \n
- *  But for more specialized containers like small-vector, it cannot be guaranteed!!!
- *
- * - [optinal] void shrink_to_fit(storage& other) noexcept(optional)
- *
- * - [optinal] void empty(storage& other) noexcept(optional)
- *
- * Traits that need to be implemented:
- * - is_reallocatable
- *  If false, then the capacity can only be modified in some special cases.
+ * swap_storage(other, allocator) implements storage-specific swap. Optional
+ * empty(), shrink_to_fit() and deallocate_nonnull(allocator) override the
+ * corresponding generic paths. See vector_detail::storage_capabilities.
  *
  * @todo
  * 1. small vector. Not in accordance with standards.
@@ -114,6 +75,8 @@ class vector_storage_traits {
     using _Alty_traits = std::allocator_traits<_Alty>;
 
 public:
+    /// @brief Supply the standard aliases when a storage policy inherits these traits.
+    using storage_traits_type = vector_storage_traits;
     using value_type = T;
     using pointer = typename _Alty_traits::pointer;
     using const_pointer = typename _Alty_traits::const_pointer;
@@ -692,10 +655,69 @@ WJR_REGISTER_HAS_TYPE(vector_storage_deallocate_nonnull,
 WJR_REGISTER_HAS_TYPE(vector_storage_destroy_and_deallocate,
                       std::declval<Storage>().destroy_and_deallocate(std::declval<Alty &>()),
                       Storage, Alty);
-WJR_REGISTER_HAS_TYPE(vector_storage_shrink_to_fit, std::declval<Storage>().shrink_to_fit(),
+WJR_REGISTER_HAS_TYPE(vector_storage_shrink_to_fit, std::declval<Storage &>().shrink_to_fit(),
                       Storage);
 WJR_REGISTER_HAS_TYPE(vector_storage_empty, std::declval<Storage>().empty(), Storage);
 
+namespace vector_detail {
+
+/**
+ * @brief Common representation required by basic_vector.
+ * @details A mutable length may be a proxy. The allocation and transfer operations
+ * are checked separately so using an observer does not instantiate element moves.
+ */
+template <typename S>
+concept storage = std::is_nothrow_default_constructible_v<S> &&
+                  requires(S &s, const S &cs, typename S::size_type n) {
+                      typename S::value_type;
+                      typename S::allocator_type;
+                      typename S::difference_type;
+                      typename S::storage_traits_type::is_trivially_contiguous;
+                      typename S::is_reallocatable;
+                      { s.data() } -> std::convertible_to<typename S::pointer>;
+                      { cs.data() } -> std::convertible_to<typename S::const_pointer>;
+                      { cs.size() } -> std::convertible_to<typename S::size_type>;
+                      { cs.capacity() } -> std::convertible_to<typename S::size_type>;
+                      s.size() = n;
+                  };
+
+/**
+ * @brief Static dispatch for a vector owner and its optional growth storage.
+ * @details Probe the same receiver and rebound allocator used at the call site.
+ * A temporary heap allocation can have a different transfer contract from its owner.
+ */
+template <typename S>
+struct storage_capabilities {
+    using allocator_type = typename std::allocator_traits<
+        typename S::allocator_type>::template rebind_alloc<typename S::value_type>;
+    using size_type = typename S::size_type;
+    using size_reference = decltype(std::declval<S &>().size());
+    using grow_storage_type = detail::get_grow_storage_t<S>;
+
+    static constexpr bool has_empty = has_vector_storage_empty_v<const S &>;
+    static constexpr bool has_shrink_to_fit = has_vector_storage_shrink_to_fit_v<S>;
+    static constexpr bool has_deallocate_nonnull =
+        has_vector_storage_deallocate_nonnull_v<S &, allocator_type>;
+    static constexpr bool has_destroy_and_deallocate =
+        has_vector_storage_destroy_and_deallocate_v<S &, allocator_type>;
+
+    template <typename Other>
+    static constexpr bool nothrow_construct =
+        requires(S &s, Other &other, size_type size, size_type capacity, allocator_type &al) {
+            { s.uninitialized_construct(other, size, capacity, al) } noexcept;
+        };
+
+    template <typename Other>
+    static constexpr bool nothrow_take = requires(S &s, Other &other, allocator_type &al) {
+        { s.take_storage(other, al) } noexcept;
+    };
+
+    static constexpr bool nothrow_swap = requires(S &s, S &other, allocator_type &al) {
+        { s.swap_storage(other, al) } noexcept;
+    };
+};
+
+} // namespace vector_detail
 /**
  * @brief Customized vector by storage.
  *
@@ -704,16 +726,18 @@ WJR_REGISTER_HAS_TYPE(vector_storage_empty, std::declval<Storage>().empty(), Sto
  */
 template <typename Storage>
 class basic_vector {
+    static_assert(vector_detail::storage<Storage>, "basic_vector requires a vector storage policy");
+    using _storage_traits = vector_detail::storage_capabilities<Storage>;
+
 public:
     using value_type = typename Storage::value_type;
     using allocator_type = typename Storage::allocator_type;
     using storage_type = Storage;
 
 private:
-    using _Alty = typename std::allocator_traits<allocator_type>::template rebind_alloc<value_type>;
+    using _Alty = typename _storage_traits::allocator_type;
     using _Alty_traits = std::allocator_traits<_Alty>;
-
-    using _get_size_t = decltype(std::declval<storage_type>().size());
+    using _get_size_t = typename _storage_traits::size_reference;
     using IteratorTraits = storage_traits<storage_type>;
 
     using storage_fn_type = container_fn<_Alty>;
@@ -749,33 +773,18 @@ public:
     using is_reallocatable = typename storage_type::is_reallocatable;
 
 private:
-    using STraits = storage_traits_type;
-
-    static_assert(std::is_nothrow_default_constructible_v<storage_type>);
-
     template <typename S>
-    static constexpr bool _is_nothrow_uninitialized_construct_impl =
-        noexcept(std::declval<storage_type &>().uninitialized_construct(
-            std::declval<S &>(), std::declval<size_type>(), std::declval<size_type>(),
-            std::declval<_Alty &>()));
-
-    template <typename S>
-    static constexpr bool _is_nothrow_take_storage_impl = noexcept(
-        std::declval<storage_type &>().take_storage(std::declval<S &>(), std::declval<_Alty &>()));
+    static constexpr bool _is_nothrow_take_storage_impl = _storage_traits::template nothrow_take<S>;
 
     static constexpr bool _is_nothrow_uninitialized_construct =
-        _is_nothrow_uninitialized_construct_impl<storage_type>;
+        _storage_traits::template nothrow_construct<storage_type>;
     static constexpr bool _is_nothrow_take_storage = _is_nothrow_take_storage_impl<storage_type>;
     static constexpr bool _can_move_elements =
         std::is_move_constructible_v<value_type> ||
         (get_relocate_mode_v<value_type> != relocate_t::trivial &&
          !is_trivially_allocator_construct_v<_Alty, value_type, value_type &&>);
-    static constexpr bool _is_nothrow_swap_storage =
-        noexcept(std::declval<storage_type &>().swap_storage(std::declval<storage_type &>(),
-                                                             std::declval<_Alty &>()));
-
-    // Use grow_storage_type if available, otherwise fallback to storage_type
-    using _grow_storage_type = detail::get_grow_storage_t<Storage>;
+    static constexpr bool _is_nothrow_swap_storage = _storage_traits::nothrow_swap;
+    using _grow_storage_type = typename _storage_traits::grow_storage_type;
 
     static constexpr bool _is_nothrow_relocation =
         vector_detail::is_nothrow_relocation_v<_Alty, value_type>;
@@ -1136,7 +1145,7 @@ public:
     constexpr size_type capacity() const noexcept { return get_storage().capacity(); }
 
     constexpr bool empty() const noexcept {
-        if constexpr (has_vector_storage_empty_v<storage_type>) {
+        if constexpr (_storage_traits::has_empty) {
             return get_storage().empty();
         } else {
             return size() == 0;
@@ -1743,9 +1752,8 @@ public:
     }
 
     template <typename S>
-    WJR_CONSTEXPR20 void
-    uninitialized_construct(S &other, size_type siz,
-                            size_type cap) noexcept(_is_nothrow_uninitialized_construct_impl<S>) {
+    WJR_CONSTEXPR20 void uninitialized_construct(S &other, size_type siz, size_type cap) noexcept(
+        _storage_traits::template nothrow_construct<S>) {
         WJR_ASSERT_ASSUME(cap != 0);
         get_storage().uninitialized_construct(other, siz, cap, _get_allocator());
     }
@@ -1771,14 +1779,14 @@ private:
     }
 
     template <typename S>
-    requires(has_vector_storage_destroy_and_deallocate_v<S, _Alty>)
+    requires(vector_detail::storage_capabilities<S>::has_destroy_and_deallocate)
     WJR_CONSTEXPR20 void _destroy_and_deallocate_impl() noexcept(
         noexcept(get_storage().destroy_and_deallocate(this->_get_allocator()))) {
         get_storage().destroy_and_deallocate(_get_allocator());
     }
 
     template <typename S>
-    requires(!has_vector_storage_destroy_and_deallocate_v<S, _Alty>)
+    requires(!vector_detail::storage_capabilities<S>::has_destroy_and_deallocate)
     WJR_CONSTEXPR20 void _destroy_and_deallocate_impl() noexcept(noexcept(this->_destroy()) &&
                                                                  noexcept(this->_deallocate())) {
         _destroy();
@@ -1823,14 +1831,14 @@ private:
     // member function for container_fn (END)
 
     template <typename S>
-    requires(has_vector_storage_deallocate_nonnull_v<S, _Alty>)
+    requires(vector_detail::storage_capabilities<S>::has_deallocate_nonnull)
     WJR_CONSTEXPR20 void _deallocate_nonnull_impl() noexcept(
         noexcept(get_storage().deallocate_nonnull(_get_allocator()))) {
         get_storage().deallocate_nonnull(_get_allocator());
     }
 
     template <typename S>
-    requires(!has_vector_storage_deallocate_nonnull_v<S, _Alty>)
+    requires(!vector_detail::storage_capabilities<S>::has_deallocate_nonnull)
     WJR_CONSTEXPR20 void _deallocate_nonnull_impl() noexcept(noexcept(_deallocate())) {
         _deallocate();
     }
@@ -1844,7 +1852,7 @@ private:
 
     void _assume_empty() noexcept {
         WJR_IGNORE_WASSUME_BEGIN
-        if constexpr (has_vector_storage_empty_v<storage_type>) {
+        if constexpr (_storage_traits::has_empty) {
             WJR_ASSUME(get_storage().empty());
         }
         WJR_ASSUME(get_storage().size() == 0);
