@@ -1,9 +1,8 @@
 #ifndef WJR_JSON_LEXER_IMPL_HPP__
 #define WJR_JSON_LEXER_IMPL_HPP__
 
-#include <bit>
-
 #include <wjr/crtp/class_base.hpp>
+#include <wjr/math/bit.hpp>
 #include <wjr/span.hpp>
 
 namespace wjr::json {
@@ -19,19 +18,21 @@ WJR_CONST WJR_INLINE_CONSTEXPR uint64_t calc_backslash(uint64_t B) noexcept {
     return even_series_codes_and_odd_bits ^ 0xAAAAAAAAAAAAAAAAULL;
 }
 
-// Speculative groups may exhaust the mask. Only the first popcount(mask)
-// offsets are consumed, so the value for an empty lane is immaterial.
+// Each group starts with a real token. Its last three lanes may be padding.
+// Leave the fourth bit for the caller to clear if another token follows.
 WJR_INTRINSIC_INLINE uint64_t write_token_group(uint32_t *out, uint32_t base,
                                                 uint64_t mask) noexcept {
-    // Each group starts with a real token, even when the last lanes are padding.
-    WJR_ASSUME(mask != 0);
-    for (unsigned i = 0; i < 4; ++i) {
-        out[i] = base + std::countr_zero(mask);
-        mask &= mask - 1;
-    }
+    out[0] = base + wjr::ctz(mask);
+    mask = wjr::clear_lowbit(mask);
+    out[1] = base + wjr::countr_zero(mask);
+    mask = wjr::clear_lowbit(mask);
+    out[2] = base + wjr::countr_zero(mask);
+    mask = wjr::clear_lowbit(mask);
+    out[3] = base + wjr::countr_zero(mask);
     return mask;
 }
 
+/// @pre mask != 0 and num == popcount(mask).
 WJR_INTRINSIC_INLINE void write_tokens(uint32_t *out, uint32_t base, uint64_t mask,
                                        int num) noexcept {
     WJR_ASSUME(!(base & 0x3f));
@@ -39,18 +40,22 @@ WJR_INTRINSIC_INLINE void write_tokens(uint32_t *out, uint32_t base, uint64_t ma
     if (WJR_UNLIKELY(num <= 4)) {
         return;
     }
-    mask = write_token_group(out + 4, base, mask);
+    mask = write_token_group(out + 4, base, wjr::clear_lowbit(mask));
     if (WJR_LIKELY(num <= 8)) {
         return;
     }
-    mask = write_token_group(out + 8, base, mask);
+    mask = write_token_group(out + 8, base, wjr::clear_lowbit(mask));
     if (WJR_LIKELY(num <= 12)) {
         return;
     }
-    mask = write_token_group(out + 12, base, mask);
+    mask = write_token_group(out + 12, base, wjr::clear_lowbit(mask));
+    if (WJR_LIKELY(num <= 16)) {
+        return;
+    }
+    mask = wjr::clear_lowbit(mask);
     for (int i = 16; i < num; ++i) {
-        out[i] = base + std::countr_zero(mask);
-        mask &= mask - 1;
+        out[i] = base + wjr::ctz(mask);
+        mask = wjr::clear_lowbit(mask);
     }
 }
 
@@ -72,12 +77,11 @@ public:
     constexpr lexer(std::string_view input) noexcept
         : first(input.data()), last(input.data() + input.size()) {}
 
-    /**
-     * @brief read tokens
-     *
-     * @return return the number of tokens read.
-     *
-     */
+    /// @brief Read complete 64-byte blocks until the token count exceeds the threshold or input
+    /// ends.
+    /// @pre token_buf has space for token_buf_size + 64 entries. The threshold excludes this
+    /// extra block and must be less than 2^31 - 64. Offsets must be representable by size_type.
+    /// @return Number of valid offsets. Ignore any speculative writes beyond this prefix.
     uint32_t read(uint32_t *token_buf, size_type token_buf_size) noexcept;
 
     constexpr const char *begin() const noexcept { return first; }
