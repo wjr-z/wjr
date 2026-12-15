@@ -10,9 +10,6 @@
 #ifndef WJR_MATH_BIT_HPP__
 #define WJR_MATH_BIT_HPP__
 
-#include <bit>
-#include <type_traits>
-
 #include <wjr/concept/integral.hpp>
 #include <wjr/math/clz.hpp>
 #include <wjr/math/ctz.hpp>
@@ -107,14 +104,15 @@ WJR_CONST WJR_INTRINSIC_CONSTEXPR bool has_single_bit(T n) noexcept {
  */
 template <nonbool_unsigned_integral T>
 WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int countl_zero(T x) noexcept {
-#if defined(WJR_COMPILER_GCC)
+    // If not use __builtin_clz and use popcount, then don't need to handle
+    // zero.
+#if defined(WJR_CLZ_NOT_FULL)
     if (WJR_UNLIKELY(x == 0)) {
         return std::numeric_limits<T>::digits;
     }
-    return clz(x);
-#else
-    return std::countl_zero(static_cast<std::make_unsigned_t<T>>(x));
 #endif
+
+    return clz(x);
 }
 
 /**
@@ -130,14 +128,15 @@ WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int countl_zero(T x) noexcept {
  */
 template <nonbool_unsigned_integral T>
 WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int countr_zero(T x) noexcept {
-#if defined(WJR_COMPILER_GCC)
-    // A sentinel above the input avoids a branch on zero for narrow values.
-    constexpr int digits = std::numeric_limits<T>::digits;
-    if constexpr (digits < std::numeric_limits<unsigned>::digits) {
-        return std::countr_zero(static_cast<unsigned>(x) | (1u << digits));
+    // If not use __builtin_ctz and use popcount, then don't need to handle
+    // zero.
+#if defined(WJR_CTZ_NOT_FULL)
+    if (WJR_UNLIKELY(x == 0)) {
+        return std::numeric_limits<T>::digits;
     }
 #endif
-    return std::countr_zero(static_cast<std::make_unsigned_t<T>>(x));
+
+    return ctz(x);
 }
 
 template <nonbool_unsigned_integral T>
@@ -203,12 +202,7 @@ WJR_CONST WJR_INTRINSIC_CONSTEXPR20 T bit_ceil(T x) noexcept {
 template <nonbool_unsigned_integral T>
 WJR_CONST WJR_INTRINSIC_CONSTEXPR20 T bit_floor(T x) noexcept {
     if (x != 0) {
-#if defined(WJR_COMPILER_GCC)
         return T{1} << (bit_width(x) - 1);
-#else
-        constexpr T high_bit = T{1} << (std::numeric_limits<T>::digits - 1);
-        return high_bit >> countl_zero(x);
-#endif
     }
 
     return 0;

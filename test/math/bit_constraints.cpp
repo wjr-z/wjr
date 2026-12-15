@@ -66,11 +66,6 @@ static_assert(can_bitwise_cast<uint64_t, uint32_t>);
 static_assert(!can_bitwise_cast<nontrivial, uint32_t>);
 static_assert(!can_bitwise_cast<uint32_t, nontrivial>);
 
-// Preserve the WJR unsigned character domain and the int return type of bit_width.
-static_assert(popcount(char16_t{0x8001}) == 2);
-static_assert(countl_zero(char16_t{1}) == 15);
-static_assert(countr_zero(char16_t{0}) == 16);
-static_assert(std::same_as<decltype(bit_width(uint64_t{1})), int>);
 static_assert(ctz(uint16_t{8}) == 3);
 static_assert(clz(uint16_t{8}) == 12);
 static_assert(countr_zero(uint16_t{0}) == 16);

@@ -65,7 +65,10 @@ inline constexpr de_bruijn<uint64_t, 0x03f7'9d71'b4ca'8b09> de_bruijn64 = {};
 template <typename T>
 WJR_CONST WJR_INTRINSIC_CONSTEXPR int fallback_popcount(T x) noexcept {
     constexpr auto nd = std::numeric_limits<T>::digits;
-    if constexpr (nd < 32) {
+    if constexpr (nd > 64) {
+        return fallback_popcount(static_cast<uint64_t>(x)) +
+               fallback_popcount(static_cast<uint64_t>(x >> 64));
+    } else if constexpr (nd < 32) {
         return fallback_popcount(static_cast<uint32_t>(x));
     } else {
         if constexpr (nd == 32) {
@@ -89,40 +92,33 @@ constexpr int popcount(T x) noexcept {
 }
 } // namespace constant
 
+#if WJR_HAS_BUILTIN(POPCOUNT)
+
+template <typename T>
+WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int builtin_popcount(T x) noexcept {
+    if constexpr (std::numeric_limits<T>::digits > 64) {
+        return builtin_popcount(static_cast<uint64_t>(x)) +
+               builtin_popcount(static_cast<uint64_t>(x >> 64));
+    } else {
+        return std::popcount(static_cast<std::make_unsigned_t<T>>(x));
+    }
+}
+
+#endif
+
 template <typename T>
 WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int popcount_impl(T x) noexcept {
-#if defined(WJR_COMPILER_GCC) && !WJR_HAS_BUILTIN(POPCOUNT)
-    // GCC can lower std::popcount to an out-of-line libgcc call on baseline targets.
-    return fallback_popcount(x);
-#else
-    // Widen narrow operands on MSVC to avoid a partial-register POPCNT.
-    using U = std::make_unsigned_t<T>;
-    #if defined(WJR_COMPILER_MSVC) && defined(WJR_ARCH_X86)
-    if constexpr (sizeof(U) < sizeof(unsigned)) {
-        return std::popcount(static_cast<unsigned>(x));
-    }
-    #endif
-    return std::popcount(static_cast<U>(x));
-#endif
-}
-
 #if WJR_HAS_BUILTIN(POPCOUNT)
-template <typename T>
-WJR_CONST WJR_INTRINSIC_INLINE int builtin_popcount(T x) noexcept {
-    return popcount_impl(x);
-}
-#endif
-
-#if defined(WJR_COMPILER_MSVC) && defined(WJR_ARCH_X86) && !WJR_HAS_SIMD(AVX2)
-// Import the STL overload directly so MSVC can inline its runtime POPCNT dispatch
-// in word loops. Keep the wider WJR character-type domain below.
-using std::popcount;
-template <nonbool_unsigned_integral T>
-requires(!requires(T value) { std::popcount(value); })
-WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int popcount(T x) noexcept {
-    return popcount_impl(x);
-}
+    return builtin_popcount(x);
 #else
+    // Keep the inline software path on targets without a compile-time POPCNT guarantee.
+    if WJR_BUILTIN_CONSTANT_CONSTEXPR (WJR_BUILTIN_CONSTANT_P_TRUE(is_zero_or_single_bit(x))) {
+        return x != 0;
+    }
+    return fallback_popcount(x);
+#endif
+}
+
 /**
  * @brief Count the number of set bits (population count)
  *
@@ -135,9 +131,10 @@ WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int popcount(T x) noexcept {
  */
 template <nonbool_unsigned_integral T>
 WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int popcount(T x) noexcept {
-    return popcount_impl(x);
+    const int ret = popcount_impl(x);
+    WJR_ASSUME(0 <= ret && ret <= std::numeric_limits<T>::digits);
+    return ret;
 }
-#endif
 
 } // namespace wjr
 

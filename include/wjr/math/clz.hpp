@@ -10,12 +10,9 @@
 #ifndef WJR_MATH_CLZ_HPP__
 #define WJR_MATH_CLZ_HPP__
 
-#include <bit>
-#include <type_traits>
-
+#include "wjr/config/attribute.hpp"
 #include <wjr/assert.hpp>
 #include <wjr/concept/integral.hpp>
-#include <wjr/config/attribute.hpp>
 #include <wjr/math/popcount.hpp>
 
 #if WJR_HAS_BUILTIN(__builtin_clz)
@@ -141,36 +138,30 @@ WJR_CONST WJR_INTRINSIC_INLINE int builtin_clz(T x) noexcept {
 #endif
 
 /**
- * @brief Count leading zeros of a nonzero value.
- * @pre x != 0. Use countl_zero when zero is possible.
+ * @brief Fast count leading zeros
  *
  * @tparam T Must be an unsigned integral type
  */
 template <nonbool_unsigned_integral T>
 WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int clz(T x) noexcept {
-#if defined(WJR_COMPILER_MSVC)
-    WJR_ASSUME(x != 0);
-    return std::countl_zero(static_cast<std::make_unsigned_t<T>>(x));
-#else
     int ans = 0;
-    #if WJR_HAS_BUILTIN(CLZ)
+#if WJR_HAS_BUILTIN(CLZ)
     if (is_constant_evaluated()) {
         ans = fallback_clz(x);
     } else {
         ans = builtin_clz(x);
     }
-    #else
+#else
     ans = fallback_clz(x);
-    #endif
+#endif
 
-    #if defined(WJR_CLZ_NOT_FULL)
+#if defined(WJR_CLZ_NOT_FULL)
     WJR_ASSUME(ans >= 0 && ans < std::numeric_limits<T>::digits);
-    #else
+#else
     WJR_ASSUME(ans >= 0 && ans <= std::numeric_limits<T>::digits);
-    #endif
+#endif
 
     return ans;
-#endif
 }
 
 } // namespace wjr
