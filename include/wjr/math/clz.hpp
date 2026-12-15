@@ -10,6 +10,8 @@
 #ifndef WJR_MATH_CLZ_HPP__
 #define WJR_MATH_CLZ_HPP__
 
+#include <bit>
+
 #include "wjr/config/attribute.hpp"
 #include <wjr/assert.hpp>
 #include <wjr/concept/integral.hpp>
@@ -30,6 +32,19 @@
 #endif
 
 namespace wjr {
+
+namespace math_detail {
+// On MSVC x64, /arch:AVX2 selects LZCNT in <bit> without a runtime ISA check.
+// Narrower operands can require additional width adjustments.
+template <typename T>
+inline constexpr bool use_std_countl_zero =
+#if defined(WJR_COMPILER_MSVC) && defined(WJR_ARCH_X86_64) && WJR_HAS_SIMD(AVX2)
+    std::numeric_limits<T>::digits == 64;
+#else
+    false;
+#endif
+} // namespace math_detail
+
 namespace constant {
 template <typename T>
 WJR_CONST constexpr int clz(T x) noexcept {
@@ -137,13 +152,14 @@ WJR_CONST WJR_INTRINSIC_INLINE int builtin_clz(T x) noexcept {
 
 #endif
 
-/**
- * @brief Fast count leading zeros
- *
- * @tparam T Must be an unsigned integral type
- */
+/// @brief Count leading zeros of a nonzero value.
+/// @pre x != 0. Use countl_zero when zero is possible.
 template <nonbool_unsigned_integral T>
 WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int clz(T x) noexcept {
+    if constexpr (math_detail::use_std_countl_zero<T>) {
+        return std::countl_zero(static_cast<uint64_t>(x));
+    }
+
     int ans = 0;
 #if WJR_HAS_BUILTIN(CLZ)
     if (is_constant_evaluated()) {
