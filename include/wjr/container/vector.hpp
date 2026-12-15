@@ -808,12 +808,24 @@ private:
         basic_vector *m_owner;
     };
 
+    struct _growth_deleter {
+        _Alty *allocator;
+        constexpr void operator()(_grow_storage_type *storage) const noexcept {
+            storage->deallocate(*allocator);
+        }
+    };
+
     struct _no_storage_rollback {
-        template <typename Deleter>
-        constexpr _no_storage_rollback(_grow_storage_type *, const Deleter &) noexcept {}
+        constexpr _no_storage_rollback(_grow_storage_type *, _growth_deleter) noexcept {}
         constexpr _no_storage_rollback(pointer, _Alty *) noexcept {}
         constexpr void release() noexcept {}
     };
+
+    // Element guards own completed ranges. Only this guard owns the backing allocation.
+    template <bool Needed>
+    using _allocation_guard =
+        std::conditional_t<Needed, std::unique_ptr<_grow_storage_type, _growth_deleter>,
+                           _no_storage_rollback>;
 
     template <typename Ty>
     WJR_CONSTEXPR20 void _construct_n(const size_type n, Ty &&val) {
@@ -2044,23 +2056,18 @@ private:
                 const auto old_pos = static_cast<size_type>(pos - _begin);
                 const size_type new_capacity = get_growth_capacity(capacity(), old_size + n);
 
+                // Keep the counted cursor in this frame. Forwarding it through a growth
+                // callback can inhibit inlining of the construction loop.
                 _grow_storage_type new_storage;
                 uninitialized_construct(new_storage, old_size + n, new_capacity);
 
                 const pointer _new_begin = new_storage.data();
-                const auto deallocate = [&al](_grow_storage_type *storage) {
-                    storage->deallocate(al);
-                };
                 constexpr bool needs_rollback =
                     !noexcept(_construct_range_n(first, n, _new_begin)) ||
                     !noexcept(_move_range_n(_begin, old_pos, _new_begin)) ||
                     !std::is_nothrow_destructible_v<value_type> ||
                     !_is_nothrow_take_storage_impl<_grow_storage_type>;
-                using allocation_guard =
-                    std::conditional_t<needs_rollback,
-                                       std::unique_ptr<_grow_storage_type, decltype(deallocate)>,
-                                       _no_storage_rollback>;
-                allocation_guard allocation(&new_storage, deallocate);
+                _allocation_guard<needs_rollback> allocation(&new_storage, _growth_deleter{&al});
                 _uninitialized_rollback<pointer, _Alty> inserted(_new_begin + old_pos, &al);
                 _uninitialized_rollback<pointer, _Alty> prefix(_new_begin, &al);
                 inserted.current() = _construct_range_n(first, n, _new_begin + old_pos);
@@ -2079,21 +2086,37 @@ private:
         }
     }
 
-    /**
-     * @brief Construct incoming values before transferring old elements and committing storage.
-     * @note Optional offsets select the position and removed span; append keeps its call signature.
-     */
-    template <bool NothrowIncoming, typename Construct, typename... Position>
-    WJR_CONSTEXPR20 void _grow_insert(size_type n, size_type new_capacity, Construct &&construct,
-                                      Position... positions) {
-        static_assert(sizeof...(Position) <= 2);
+    struct _append_growth {};
+    struct _insert_growth {
+        explicit constexpr _insert_growth(size_type pos) noexcept : position(pos) {}
+        size_type position;
+    };
+    struct _replace_growth {
+        constexpr _replace_growth(size_type pos, size_type count) noexcept
+            : position(pos), removed(count) {}
+        size_type position;
+        size_type removed;
+    };
+
+    // Pass offsets as scalars so a non-inlined call need not materialize a multiword
+    // argument. The operation type fixes the meaning and number of offsets.
+    /** @brief Construct incoming values before moving any aliased source elements. */
+    template <typename Operation, bool NothrowIncoming, typename Construct, typename... Args>
+    WJR_CONSTEXPR20 void _grow(size_type n, size_type new_capacity, Construct &&construct,
+                               Args... args) {
+        [[maybe_unused]] const Operation op{args...};
+        constexpr bool appending = std::is_same_v<Operation, _append_growth>;
+        constexpr bool replacing = std::is_same_v<Operation, _replace_growth>;
+        static_assert(appending || replacing || std::is_same_v<Operation, _insert_growth>);
         auto &al = _get_allocator();
         const auto old_size = size();
         size_type position = old_size;
         size_type removed = 0;
-        if constexpr (sizeof...(Position) != 0) {
-            unsigned int argument = 0;
-            (((argument++ == 0 ? position : removed) = static_cast<size_type>(positions)), ...);
+        if constexpr (!appending) {
+            position = op.position;
+        }
+        if constexpr (replacing) {
+            removed = op.removed;
         }
         const auto new_size = old_size - removed + n;
         const pointer old_begin = data();
@@ -2101,19 +2124,14 @@ private:
         _grow_storage_type new_storage;
         uninitialized_construct(new_storage, new_size, new_capacity);
 
-        constexpr bool can_relocate =
-            _is_nothrow_relocation && _is_nothrow_take_storage_impl<_grow_storage_type> &&
-            (sizeof...(Position) != 2 || std::is_nothrow_destructible_v<value_type>);
+        constexpr bool can_relocate = _is_nothrow_relocation &&
+                                      _is_nothrow_take_storage_impl<_grow_storage_type> &&
+                                      (!replacing || std::is_nothrow_destructible_v<value_type>);
         constexpr bool needs_rollback = !NothrowIncoming || !can_relocate;
-        const auto deallocate = [&al](_grow_storage_type *storage) { storage->deallocate(al); };
-        using allocation_guard =
-            std::conditional_t<needs_rollback,
-                               std::unique_ptr<_grow_storage_type, decltype(deallocate)>,
-                               _no_storage_rollback>;
         using element_guard =
             std::conditional_t<!can_relocate, _uninitialized_rollback<pointer, _Alty>,
                                _no_storage_rollback>;
-        allocation_guard allocation(&new_storage, deallocate);
+        _allocation_guard<needs_rollback> allocation(&new_storage, _growth_deleter{&al});
         const pointer new_begin = new_storage.data();
         const pointer new_position = new_begin + position;
         const pointer old_position = old_begin + position;
@@ -2124,7 +2142,7 @@ private:
         if constexpr (!can_relocate) {
             incoming.current() = new_position + n;
         }
-        if constexpr (sizeof...(Position) == 0) {
+        if constexpr (appending) {
             if constexpr (can_relocate) {
                 wjr::uninitialized_relocate_restrict_using_allocator(old_begin, old_end, new_begin,
                                                                      al);
@@ -2142,7 +2160,7 @@ private:
                                                                      new_begin, al);
                 wjr::uninitialized_relocate_restrict_using_allocator(old_suffix, old_end,
                                                                      new_position + n, al);
-                if constexpr (sizeof...(Position) == 2) {
+                if constexpr (replacing) {
                     destroy_using_allocator(old_position, old_suffix, al);
                 }
                 _deallocate();
@@ -2170,9 +2188,7 @@ private:
         const auto old_size = size();
         _grow_storage_type new_storage;
         uninitialized_construct(new_storage, old_size, new_capacity);
-        const auto deallocate = [&al](_grow_storage_type *storage) { storage->deallocate(al); };
-        std::unique_ptr<_grow_storage_type, decltype(deallocate)> allocation(&new_storage,
-                                                                             deallocate);
+        _allocation_guard<true> allocation(&new_storage, _growth_deleter{&al});
         _uninitialized_rollback<pointer, _Alty> elements(new_storage.data(), &al);
         wjr::uninitialized_move_n_restrict_using_allocator(data(), old_size, new_storage.data(),
                                                            al);
@@ -2229,7 +2245,7 @@ private:
                     is_trivially_allocator_construct_v<_Alty, value_type,
                                                        iterator_reference_t<Iter>> &&
                     is_trivially_allocator_destroy_v<_Alty, value_type>;
-                _grow_insert<nothrow_incoming>(
+                _grow<_append_growth, nothrow_incoming>(
                     n, new_capacity,
                     [first, last](pointer destination, size_type, _Alty &allocator) {
                         wjr::uninitialized_copy_restrict_using_allocator(first, last, destination,
@@ -2380,7 +2396,7 @@ private:
                 _destroy_and_deallocate();
                 _take_storage(new_storage);
             } else {
-                _grow_insert<nothrow_incoming>(
+                _grow<_insert_growth, nothrow_incoming>(
                     1, new_capacity,
                     [&](pointer destination, size_type, _Alty &allocator) {
                         wjr::uninitialized_construct_using_allocator(destination, allocator,
@@ -2418,7 +2434,7 @@ private:
                 _deallocate();
                 _take_storage(new_storage);
             } else {
-                _grow_insert<nothrow_incoming>(
+                _grow<_append_growth, nothrow_incoming>(
                     1, new_capacity, [&](pointer destination, size_type, _Alty &allocator) {
                         wjr::uninitialized_construct_using_allocator(destination, allocator,
                                                                      std::forward<Args>(args)...);
@@ -2499,7 +2515,7 @@ private:
                     _destroy_and_deallocate();
                     _take_storage(new_storage);
                 } else {
-                    _grow_insert<nothrow_incoming>(
+                    _grow<_insert_growth, nothrow_incoming>(
                         n, new_capacity,
                         [&val](pointer destination, size_type count, _Alty &allocator) {
                             wjr::uninitialized_fill_n_using_allocator(destination, count, allocator,
@@ -2575,7 +2591,7 @@ private:
                                is_trivially_allocator_destroy_v<_Alty, value_type>;
                     }
                 }();
-                _grow_insert<nothrow_incoming>(
+                _grow<_append_growth, nothrow_incoming>(
                     n, new_capacity,
                     [&val](pointer destination, size_type count, _Alty &allocator) {
                         wjr::uninitialized_fill_n_using_allocator(destination, count, allocator,
@@ -2739,7 +2755,7 @@ private:
                         _destroy_and_deallocate();
                         _take_storage(new_storage);
                     } else {
-                        _grow_insert<nothrow_incoming>(
+                        _grow<_replace_growth, nothrow_incoming>(
                             m, new_capacity,
                             [new_begin](pointer destination, size_type count, _Alty &allocator) {
                                 wjr::uninitialized_copy_n_restrict_using_allocator(
@@ -2829,7 +2845,7 @@ private:
                         _destroy_and_deallocate();
                         _take_storage(new_storage);
                     } else {
-                        _grow_insert<nothrow_incoming>(
+                        _grow<_replace_growth, nothrow_incoming>(
                             m, new_capacity,
                             [&val](pointer destination, size_type count, _Alty &allocator) {
                                 wjr::uninitialized_fill_n_using_allocator(destination, count,
