@@ -10,7 +10,6 @@
 #define WJR_CONTAINER_BITSET_HPP__
 
 #include <algorithm>
-#include <bit>
 #include <functional>
 #include <iosfwd>
 #include <iterator>
@@ -36,15 +35,6 @@ template <typename T>
 concept output_character =
     !std::is_array_v<T> && std::is_trivially_copyable_v<T> && std::is_standard_layout_v<T> &&
     std::is_trivially_default_constructible_v<T> && std::is_nothrow_assignable_v<T &, const T &>;
-
-// On baseline MSVC the STL dispatches to POPCNT at runtime. Import the overload
-// directly so the compiler can inline it inside the word loop.
-#if defined(WJR_COMPILER_MSVC) && defined(WJR_ARCH_X86) && !WJR_HAS_BUILTIN(POPCOUNT) &&           \
-    defined(__cpp_lib_bitops) && __cpp_lib_bitops >= 201907L
-using std::popcount;
-#else
-using wjr::popcount;
-#endif
 } // namespace bitset_detail
 
 template <size_t N>
@@ -513,7 +503,7 @@ public:
     WJR_PURE constexpr size_t count() const noexcept {
         size_t cnt = 0;
         for (size_t i = 0; i < bytes_size; ++i) {
-            cnt += bitset_detail::popcount(m_data[i]);
+            cnt += wjr::popcount(m_data[i]);
         }
 
         return cnt;
@@ -523,7 +513,7 @@ public:
     WJR_PURE constexpr size_t intersection_count(const bitset &other) const noexcept {
         size_t cnt = 0;
         for (size_t i = 0; i < bytes_size; ++i) {
-            cnt += bitset_detail::popcount(_logical_word(i) & other.m_data[i]);
+            cnt += wjr::popcount(_logical_word(i) & other.m_data[i]);
         }
         return cnt;
     }
