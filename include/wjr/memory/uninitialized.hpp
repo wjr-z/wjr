@@ -46,9 +46,9 @@ construct_at(T *ptr, default_construct_t) noexcept(std::is_nothrow_default_const
     ::new (wjr::voidify(ptr)) T;
 }
 
+namespace lifetime_detail {
 template <typename Iter, typename Alloc, typename... Args>
-WJR_CONSTEXPR20 void uninitialized_construct_using_allocator(Iter iter, Alloc &alloc,
-                                                             Args &&...args) noexcept([] {
+inline constexpr bool nothrow_construct_using_allocator = [] {
     if constexpr (is_trivially_allocator_construct_v<Alloc, iterator_value_t<Iter>, Args...>) {
         return noexcept(
             wjr::construct_at(wjr::to_address(std::declval<Iter &>()), std::declval<Args>()...));
@@ -57,7 +57,13 @@ WJR_CONSTEXPR20 void uninitialized_construct_using_allocator(Iter iter, Alloc &a
             std::declval<Alloc &>(), wjr::to_address(std::declval<Iter &>()),
             std::declval<Args>()...));
     }
-}()) {
+}();
+} // namespace lifetime_detail
+
+template <typename Iter, typename Alloc, typename... Args>
+WJR_CONSTEXPR20 void
+uninitialized_construct_using_allocator(Iter iter, Alloc &alloc, Args &&...args) noexcept(
+    lifetime_detail::nothrow_construct_using_allocator<Iter, Alloc, Args...>) {
     if constexpr (is_trivially_allocator_construct_v<Alloc, iterator_value_t<Iter>, Args...>) {
         wjr::construct_at(wjr::to_address(iter), std::forward<Args>(args)...);
     } else {

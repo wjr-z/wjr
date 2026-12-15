@@ -211,6 +211,32 @@ using vector_type = wjr::vector<value_type, append_allocator<value_type>>;
 using small_type = wjr::small_vector<value_type, 4, append_allocator<value_type>>;
 static_assert(!std::is_move_assignable_v<value_type>);
 
+TEST(vector_append_rollback, unchecked_append_commits_after_allocator_construction) {
+    static_assert(!noexcept(wjr::uninitialized_construct_using_allocator(
+        std::declval<value_type *>(), std::declval<append_allocator<value_type> &>())));
+    append_state state;
+    active_scope scope(state);
+    {
+        vector_type v{append_allocator<value_type>(state)};
+        v.reserve(2);
+        const auto allocations = state.allocations;
+        state.fail_allocate = true;
+        v.unchecked_emplace_back(state, 42);
+        state.hook_budget = 0;
+        EXPECT_THROW(v.unchecked_push_back(v.front()), std::runtime_error);
+        ASSERT_EQ(v.size(), 1u);
+        EXPECT_EQ(v.front().value, 42);
+        EXPECT_EQ(state.live, 1);
+        EXPECT_EQ(state.created, 1);
+        state.hook_budget = -1;
+        v.unchecked_push_back(v.front());
+        EXPECT_EQ(state.created, 2);
+        EXPECT_EQ(state.allocations, allocations);
+    }
+    EXPECT_EQ(state.live, 0);
+    EXPECT_EQ(state.created, state.destroyed);
+}
+
 TEST(vector_append_rollback, allocation_failure_keeps_original_storage) {
     for (auto op : {operation::range, operation::fill, operation::resize_fill,
                     operation::resize_default, operation::append_default}) {

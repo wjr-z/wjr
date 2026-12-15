@@ -2,6 +2,8 @@ WJR 的模块通过 CMake alias 提供。使用某个模块时，在自己的 CM
 target 上链接对应的 `wjr::<module>`；CMake 会自动传递头文件路径、C++
 标准和模块依赖。
 
+正式接口、实验接口和实现细节的边界见[接口设计与兼容性规范](../design/public-api.md)。
+
 fmt 的已安装包复用与 bundled fallback 见[依赖说明](dependencies.md)。
 
 ```cmake
@@ -236,7 +238,8 @@ copy、fill、reverse、rotate、sort 等算法；迭代顺序和存储边界见
 
 `wjr/vector.hpp` 的 `wjr::vector` 和 `wjr::small_vector` 支持 `assign_range`、
 `append_range`、返回插入位置的 `insert_range` 与 `from_range` 构造，见
-[vector range modifiers](../design/vector-ranges.md)。
+[vector range modifiers](../design/vector-ranges.md)。字节和整数输出可使用
+[有界写入接口](../design/vector-overwrite.md)。
 
 ## 使用方式
 
