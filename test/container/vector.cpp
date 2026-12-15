@@ -572,6 +572,55 @@ TYPED_TEST(VectorTest, reserve) {
     }
 }
 
+TEST(small_vector, shrink_to_inline_moves_each_element_at_most_once) {
+    struct counts {
+        int moves = 0;
+        int destroyed = 0;
+    };
+    struct element {
+        counts &stats;
+        int value;
+
+        element(counts &stats, int value) noexcept : stats(stats), value(value) {}
+        element(element &&other) noexcept : stats(other.stats), value(other.value) {
+            ++stats.moves;
+        }
+        ~element() noexcept { ++stats.destroyed; }
+    };
+
+    for (bool heap : {false, true}) {
+        for (int n : {0, 1, 2, 3, 4}) {
+            SCOPED_TRACE(::testing::Message() << "heap=" << heap << ", n=" << n);
+            counts stats;
+            {
+                wjr::small_vector<element, 4> values;
+                auto *const local = values.data();
+                if (heap)
+                    values.reserve(12);
+                for (int i = 0; i < n; ++i)
+                    values.emplace_back(stats, i + 42);
+                ASSERT_EQ(values.data() != local, heap);
+                ASSERT_EQ(stats.moves, 0);
+                ASSERT_EQ(stats.destroyed, 0);
+
+                values.shrink_to_fit();
+                EXPECT_EQ(values.data(), local);
+                EXPECT_EQ(values.capacity(), 4u);
+                ASSERT_EQ(values.size(), static_cast<size_t>(n));
+                for (int i = 0; i < n; ++i)
+                    EXPECT_EQ(values[i].value, i + 42);
+                EXPECT_EQ(stats.moves, heap ? n : 0);
+                EXPECT_EQ(stats.destroyed, stats.moves);
+
+                values.shrink_to_fit();
+                EXPECT_EQ(stats.moves, heap ? n : 0);
+                EXPECT_EQ(stats.destroyed, stats.moves);
+            }
+            EXPECT_EQ(stats.destroyed, stats.moves + n);
+        }
+    }
+}
+
 TYPED_TEST(VectorTest, shrink_to_fit) {
     {
         auto test = [](auto _Val, size_t s, size_t c) {
