@@ -17,6 +17,21 @@ class function_ref<Ret(Args...) WJR_FUNCREF_CV noexcept(WJR_FUNCREF_NOEXCEPT)> {
         std::conditional_t<WJR_FUNCREF_NOEXCEPT, std::is_nothrow_invocable_r<Ret, Tps..., Args...>,
                            std::is_invocable_r<Ret, Tps..., Args...>>::value;
 
+    // A conversion to a reference result must not bind a temporary, even on
+    // standard libraries whose is_invocable_r accepts such conversions.
+    template <typename F, typename Bound>
+    static constexpr bool _can_bind = [] {
+        if constexpr (!_is_invocable_using<F, Bound>)
+            return false;
+        else if constexpr (!std::is_reference_v<Ret>)
+            return true;
+        else {
+            using Result = std::invoke_result_t<F, Bound, Args...>;
+            return std::is_reference_v<Result> &&
+                   std::is_convertible_v<std::add_pointer_t<Result>, std::add_pointer_t<Ret>>;
+        }
+    }();
+
 public:
     function_ref() = delete;
     function_ref(const function_ref &) = default;
@@ -34,16 +49,24 @@ public:
         func_detail::init_ptr(m_ptr, std::addressof(f));
     }
 
-    template <auto _fn>
-    requires(_is_invocable_using<decltype(_fn)>)
-    function_ref(nontype_t<_fn>) noexcept {
-        using Fn = remove_cvref_t<decltype(_fn)>;
-        if constexpr (std::is_pointer_v<Fn> || std::is_member_function_pointer_v<Fn>)
-            static_assert(_fn != nullptr, "function pointer cannot be null");
+    template <auto Fn>
+    requires(_is_invocable_using<decltype(Fn)>)
+    function_ref(nontype_t<Fn>) noexcept
+        : m_func(Invoker::template constant_thunk<Fn>()), m_ptr{} {}
 
-        m_func = Invoker::template _S_nt_ptr<_fn>();
-        // m_ptr is unused in this case
-    }
+    /// @brief Bind a compile-time callable to an object that outlives every invocation.
+    template <auto Fn, typename U, typename T = std::remove_reference_t<U>>
+    requires(std::is_lvalue_reference_v<U> && std::is_object_v<T> && !std::is_pointer_v<T> &&
+             _can_bind<decltype((Fn)), T WJR_FUNCREF_CV &>)
+    function_ref(nontype_t<Fn>, U &&obj) noexcept
+        : m_func(Invoker::template constant_thunk<Fn, T WJR_FUNCREF_CV &>()),
+          m_ptr{std::addressof(obj)} {}
+
+    /// @brief Bind an object pointer by value. Member pointers require a non-null object.
+    template <auto Fn, typename T>
+    requires(std::is_object_v<T> && _can_bind<decltype((Fn)), T WJR_FUNCREF_CV *>)
+    function_ref(nontype_t<Fn>, T *obj) noexcept
+        : m_func(Invoker::template constant_thunk<Fn, T WJR_FUNCREF_CV *>()), m_ptr{obj} {}
 
     template <typename Tp>
     requires(!std::is_same_v<Tp, function_ref> && !std::is_pointer_v<Tp>)

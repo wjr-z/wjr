@@ -53,9 +53,18 @@ WJR_INTRINSIC_INLINE static Ret _S_call_ptrs(Ptr ptr, thunk_arg_t<Args>... args)
     }
 }
 
-template <auto Fn, bool Noex, typename Ret, typename... Args>
-static Ret _S_nt_ptrs(Ptr, thunk_arg_t<Args>... args) noexcept(Noex) {
-    return invoke_r<Ret>(Fn, std::forward<Args>(args)...);
+template <auto Fn, typename Bound, bool Noex, typename Ret, typename... Args>
+static Ret invoke_constant(Ptr ptr, thunk_arg_t<Args>... args) noexcept(Noex) {
+    if constexpr (std::is_void_v<Bound>) {
+        return wjr::invoke_r<Ret>(Fn, std::forward<Args>(args)...);
+    } else if constexpr (std::is_pointer_v<Bound>) {
+        return wjr::invoke_r<Ret>(Fn, static_cast<Bound>(const_cast<void *>(ptr.obj)),
+                                  std::forward<Args>(args)...);
+    } else {
+        using Object = std::remove_reference_t<Bound>;
+        auto &object = *static_cast<Object *>(const_cast<void *>(ptr.obj));
+        return wjr::invoke_r<Ret>(Fn, object, std::forward<Args>(args)...);
+    }
 }
 
 template <bool Noex, typename Ret, typename... Args>
@@ -72,9 +81,11 @@ struct invoker {
         return reinterpret_cast<func_ptr_t>(&_S_call_ptrs<Tp, Noex, Ret, Args...>);
     }
 
-    template <auto Fn>
-    static func_ptr_t _S_nt_ptr() noexcept {
-        return reinterpret_cast<func_ptr_t>(&_S_nt_ptrs<Fn, Noex, Ret, Args...>);
+    template <auto Fn, typename Bound = void>
+    static func_ptr_t constant_thunk() noexcept {
+        if constexpr (std::is_pointer_v<decltype(Fn)> || std::is_member_pointer_v<decltype(Fn)>)
+            static_assert(Fn != nullptr, "a bound callable cannot be null");
+        return reinterpret_cast<func_ptr_t>(&invoke_constant<Fn, Bound, Noex, Ret, Args...>);
     }
 };
 
@@ -101,6 +112,9 @@ constexpr nontype_t<V> nontype{};
  * @brief A non-owning callable reference.
  * @details Callable objects are borrowed and must outlive every invocation.
  * Construction does not extend temporary callable lifetimes.
+ * A nontype target may bind one object lvalue or object pointer as its first
+ * argument. The object is borrowed, a pointer is copied, and the signature's
+ * const qualification applies to the object. No closure or allocation is needed.
  */
 template <typename F>
 class function_ref;
