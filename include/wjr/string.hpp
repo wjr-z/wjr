@@ -36,8 +36,10 @@ template <typename CharT, typename Traits, typename Alloc>
 WJR_INTRINSIC_INLINE void
 _uninitialized_resize(std::basic_string<CharT, Traits, Alloc> &str,
                       typename std::basic_string<CharT, Traits, Alloc>::size_type sz) {
-    using Size = typename std::basic_string<CharT, Traits, Alloc>::size_type;
-    str.resize_and_overwrite(sz, [](char *, Size _sz) { return _sz; });
+    // The caller writes the new characters after this function returns. A
+    // resize_and_overwrite callback must finish initializing them before
+    // returning, and its buffer size can exceed the requested length.
+    str.resize(sz);
 }
 
     #define __WJR_REGISTER_STRING_UNINITIALIZED_RESIZE_CLASS(...)
@@ -110,19 +112,10 @@ _uninitialized_resize(std::basic_string<CharT, Traits, Alloc> &str,
     #if defined(WJR_HAS_ADDRESS_SANITIZER)
     str.resize(sz);
     #else
-        // Before C++20, reserve may shrink capacity, so only reserve when sz > capacity()
-        #if !defined(WJR_CPP_20)
-    if (sz > str.capacity()) {
-        #endif
-        str.reserve(sz);
-        #if !defined(WJR_CPP_20)
-    }
-        #endif
-
+    str.reserve(sz);
     string_set_length_hacker(str, sz);
-        #if defined(__GLIBCXX__) || defined(_LIBCPP_VERSION)
-        #else
-    str[sz] = '\0';
+        #if !defined(__GLIBCXX__) && !defined(_LIBCPP_VERSION)
+    str[sz] = CharT{};
         #endif
     #endif // WJR_HAS_ADDRESS_SANITIZER
 }

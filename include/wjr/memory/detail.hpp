@@ -30,42 +30,7 @@ WJR_CONST WJR_INTRINSIC_CONSTEXPR void *voidify(const volatile void *ptr) noexce
     return const_cast<void *>(ptr);
 }
 
-#if defined(WJR_CPP_20)
 using std::to_address;
-#else
-WJR_REGISTER_HAS_TYPE(pointer_traits_to_address,
-                      std::pointer_traits<Ptr>::to_address(std::declval<const Ptr &>()), Ptr);
-
-    #if defined(_MSC_VER)
-WJR_REGISTER_HAS_TYPE(_Unwrapped, std::declval<Ptr>()._Unwrapped(), Ptr);
-    #endif
-
-template <typename T>
-constexpr T *to_address(T *p) noexcept {
-    static_assert(!std::is_function_v<T>, "T cannot be a function.");
-    return p;
-}
-
-/**
- * @details If std::pointer_traits<remove_cvref_t<Ptr>>::to_address(p) is valid,
- * return std::pointer_traits<remove_cvref_t<Ptr>>::to_address(p), otherwise
- * return to_address(p.operator->()).
- */
-template <typename Ptr>
-constexpr auto to_address(const Ptr &p) noexcept {
-    if constexpr (has_pointer_traits_to_address_v<remove_cvref_t<Ptr>>) {
-        return std::pointer_traits<remove_cvref_t<Ptr>>::to_address(p);
-    }
-    #if defined(_MSC_VER)
-    else if constexpr (has__Unwrapped_v<remove_cvref_t<Ptr>>) {
-        return wjr::to_address(p._Unwrapped());
-    }
-    #endif
-    else {
-        return wjr::to_address(p.operator->());
-    }
-}
-#endif
 
 /**
  * @return to_address(p.base()).

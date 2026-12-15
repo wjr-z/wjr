@@ -84,8 +84,6 @@
     #error "WJR requires C++20 or later"
 #endif
 
-#if defined(WJR_CPP_20)
-    #include <version>
-#endif
+#include <version>
 
 #endif // !WJR_CONFIG_COMPILER_HPP__

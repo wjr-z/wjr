@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <concepts>
 #include <memory>
 #include <string>
@@ -7,6 +8,7 @@
 
 #include <wjr/container/detail.hpp>
 #include <wjr/memory/copy.hpp>
+#include <wjr/string.hpp>
 #include <wjr/vector.hpp>
 
 namespace container_operations_test {
@@ -148,6 +150,13 @@ static_assert(!wjr::resizable_container<rvalue_members, unsigned>);
 static_assert(!wjr::appendable_container<rvalue_members, unsigned>);
 static_assert(!wjr::resizable_container<const lvalue_members, unsigned>);
 static_assert(!wjr::appendable_container<const lvalue_members, unsigned>);
+static_assert(wjr::has__container_resize<lvalue_members, unsigned>::value);
+static_assert(!wjr::has__container_resize_v<rvalue_members, unsigned>);
+static_assert(!wjr::has__container_append_v<rvalue_members, unsigned>);
+static_assert(wjr::has_container_resize_v<custom_hooks, unsigned>);
+static_assert(wjr::has_container_append_v<custom_hooks, unsigned>);
+static_assert(!wjr::has_container_append_v<forwarding_receiver, std::unique_ptr<int> &>);
+static_assert(wjr::has_container_append_v<forwarding_receiver, std::unique_ptr<int>>);
 static_assert(wjr::has__container_append_v<lvalue_members, unsigned>);
 static_assert(wjr::has_container_append_v<lvalue_members, unsigned>);
 static_assert(wjr::has_container_reserve_v<lvalue_members, unsigned>);
@@ -251,6 +260,40 @@ TEST(container_operations, forward_ownership_and_exceptions) {
     EXPECT_FALSE(value);
     EXPECT_EQ(receiver.value.get(), ptr);
     EXPECT_THROW(wjr::resize(receiver, 1u), int);
+}
+
+template <typename Char>
+void check_string_size() {
+    using string = std::basic_string<Char>;
+    string text;
+    const auto boundary = text.capacity();
+    auto resize_and_fill = [&](size_t n) {
+        const auto kept = std::min(text.size(), n);
+        wjr::try_uninitialized_resize(text, n);
+        ASSERT_EQ(text.size(), n);
+        EXPECT_EQ(text.data()[n], Char{});
+        EXPECT_TRUE(std::all_of(text.begin(), text.begin() + kept,
+                                [](Char ch) { return ch == Char('x'); }));
+        std::fill(text.begin() + kept, text.end(), Char('x'));
+    };
+    resize_and_fill(boundary + 1);
+    resize_and_fill(2);
+    resize_and_fill(boundary);
+    const auto extra = text.capacity() - text.size() + 1;
+    wjr::try_uninitialized_append(text, extra);
+    ASSERT_EQ(text.size(), boundary + extra);
+    EXPECT_EQ(text.data()[text.size()], Char{});
+    std::fill(text.begin() + boundary, text.end(), Char('x'));
+    resize_and_fill(text.size());
+    resize_and_fill(0);
+}
+
+TEST(container_operations, string_resize_and_append_exact_length) {
+    check_string_size<char>();
+    check_string_size<wchar_t>();
+    check_string_size<char8_t>();
+    check_string_size<char16_t>();
+    check_string_size<char32_t>();
 }
 
 TEST(container_operations, real_containers_and_bulk_copy) {
