@@ -99,61 +99,7 @@ uint32_t lexer::read(uint32_t *token_buf, size_type token_buf_size) noexcept {
         if (S) {
             const auto num = popcount(S);
 
-            do {
-                WJR_ASSUME(!(idx & 0x3F));
-
-                token_buf[0] = idx + ctz(S);
-                S &= S - 1;
-                token_buf[1] = idx + ctz(S);
-                S &= S - 1;
-                token_buf[2] = idx + ctz(S);
-                S &= S - 1;
-                token_buf[3] = idx + ctz(S);
-
-                if (WJR_UNLIKELY(num <= 4)) {
-                    break;
-                }
-
-                S &= S - 1;
-
-                token_buf[4] = idx + ctz(S);
-                S &= S - 1;
-                token_buf[5] = idx + ctz(S);
-                S &= S - 1;
-                token_buf[6] = idx + ctz(S);
-                S &= S - 1;
-                token_buf[7] = idx + ctz(S);
-
-                if (WJR_LIKELY(num <= 8)) {
-                    break;
-                }
-
-                S &= S - 1;
-
-                for (int i = 8; i < 12; ++i) {
-                    token_buf[i] = idx + ctz(S);
-                    S &= S - 1;
-                }
-
-                if (WJR_LIKELY(num <= 12)) {
-                    break;
-                }
-
-                for (int i = 12; i < 16; ++i) {
-                    token_buf[i] = idx + ctz(S);
-                    S &= S - 1;
-                }
-
-                if (WJR_LIKELY(num <= 16)) {
-                    break;
-                }
-
-                for (int i = 16; i < num; ++i) {
-                    token_buf[i] = idx + ctz(S);
-                    S &= S - 1;
-                }
-            } while (0);
-
+            write_tokens(token_buf, idx, S, num);
             token_buf += num;
             count += num;
         }
