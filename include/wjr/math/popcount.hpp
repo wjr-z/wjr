@@ -10,6 +10,9 @@
 #ifndef WJR_MATH_POPCOUNT_HPP__
 #define WJR_MATH_POPCOUNT_HPP__
 
+#include <bit>
+#include <type_traits>
+
 #include <wjr/concept/integral.hpp>
 #include <wjr/math/detail.hpp>
 
@@ -19,10 +22,6 @@
         #define WJR_HAS_BUILTIN_POPCOUNT WJR_HAS_DEF
     #elif defined(_MSC_VER)
         #define WJR_HAS_BUILTIN_POPCOUNT WJR_HAS_SIMD_DEF
-    #endif
-
-    #if WJR_HAS_BUILTIN(POPCOUNT) == WJR_SIMD_DEF_VAR
-        #include <wjr/arch/x86/simd/intrin.hpp>
     #endif
 
 #endif
@@ -66,7 +65,10 @@ inline constexpr de_bruijn<uint64_t, 0x03f7'9d71'b4ca'8b09> de_bruijn64 = {};
 template <typename T>
 WJR_CONST WJR_INTRINSIC_CONSTEXPR int fallback_popcount(T x) noexcept {
     constexpr auto nd = std::numeric_limits<T>::digits;
-    if constexpr (nd < 32) {
+    if constexpr (nd > 64) {
+        return fallback_popcount(static_cast<uint64_t>(x)) +
+               fallback_popcount(static_cast<uint64_t>(x >> 64));
+    } else if constexpr (nd < 32) {
         return fallback_popcount(static_cast<uint32_t>(x));
     } else {
         if constexpr (nd == 32) {
@@ -93,53 +95,26 @@ constexpr int popcount(T x) noexcept {
 #if WJR_HAS_BUILTIN(POPCOUNT)
 
 template <typename T>
-WJR_CONST WJR_INTRINSIC_INLINE int builtin_popcount(T x) noexcept {
-    constexpr auto nd = std::numeric_limits<T>::digits;
-    #if WJR_HAS_BUILTIN(POPCOUNT) == 1
-    if constexpr (nd < 32) {
-        return builtin_popcount(static_cast<uint32_t>(x));
+WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int builtin_popcount(T x) noexcept {
+    if constexpr (std::numeric_limits<T>::digits > 64) {
+        return builtin_popcount(static_cast<uint64_t>(x)) +
+               builtin_popcount(static_cast<uint64_t>(x >> 64));
     } else {
-        if constexpr (nd <= std::numeric_limits<unsigned int>::digits) {
-            return __builtin_popcount(x);
-        } else if constexpr (nd <= std::numeric_limits<unsigned long>::digits) {
-            return __builtin_popcountl(x);
-        } else if constexpr (nd <= std::numeric_limits<unsigned long long>::digits) {
-            return __builtin_popcountll(x);
-        } else {
-            static_assert(nd <= 64, "not support yet");
-        }
+        return std::popcount(static_cast<std::make_unsigned_t<T>>(x));
     }
-    #else
-    if constexpr (nd < 32) {
-        return builtin_popcount(static_cast<uint32_t>(x));
-    } else {
-        if constexpr (nd <= 32) {
-            return static_cast<int>(__popcnt(x));
-        } else if constexpr (nd <= 64) {
-            return static_cast<int>(__popcnt64(x));
-        } else {
-            static_assert(nd <= 64, "not support yet");
-        }
-    }
-
-    #endif // WJR_HAS_BUILTIN(POPCOUNT)
 }
 
 #endif
 
 template <typename T>
 WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int popcount_impl(T x) noexcept {
+#if WJR_HAS_BUILTIN(POPCOUNT)
+    return builtin_popcount(x);
+#else
+    // Keep the inline software path on targets without a compile-time POPCNT guarantee.
     if WJR_BUILTIN_CONSTANT_CONSTEXPR (WJR_BUILTIN_CONSTANT_P_TRUE(is_zero_or_single_bit(x))) {
         return x != 0;
     }
-
-#if WJR_HAS_BUILTIN(POPCOUNT)
-    if (is_constant_evaluated() || WJR_BUILTIN_CONSTANT_P(x)) {
-        return fallback_popcount(x);
-    }
-
-    return builtin_popcount(x);
-#else
     return fallback_popcount(x);
 #endif
 }
