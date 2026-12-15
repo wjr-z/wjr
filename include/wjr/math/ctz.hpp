@@ -20,7 +20,13 @@
     #define WJR_HAS_BUILTIN_CTZ WJR_HAS_SIMD_DEF
 #endif
 
-#if WJR_HAS_BUILTIN(CTZ) == WJR_SIMD_DEF_VAR
+// GCC and Clang expose BMI1 directly. MSVC enables TZCNT with /arch:AVX2.
+#if defined(WJR_ARCH_X86_64) &&                                                                    \
+    (defined(__BMI__) || (defined(WJR_COMPILER_MSVC) && WJR_HAS_SIMD(AVX2)))
+    #define WJR_HAS_BUILTIN_TZCNT64 WJR_HAS_SIMD_DEF
+#endif
+
+#if WJR_HAS_BUILTIN(CTZ) == WJR_SIMD_DEF_VAR || WJR_HAS_BUILTIN(TZCNT64)
     #include <wjr/arch/x86/simd/intrin.hpp>
 #endif
 
@@ -85,9 +91,13 @@ WJR_CONST WJR_INTRINSIC_INLINE int builtin_ctz(T x) noexcept {
             (void)_BitScanForward(&result, x);
             return result;
         } else {
+        #if WJR_HAS_BUILTIN(TZCNT64)
+            return static_cast<int>(_tzcnt_u64(x));
+        #else
             unsigned long result;
             (void)_BitScanForward64(&result, x);
             return result;
+        #endif
         }
     #endif
     }
@@ -95,17 +105,8 @@ WJR_CONST WJR_INTRINSIC_INLINE int builtin_ctz(T x) noexcept {
 
 #endif
 
-/**
- * @brief Fast count trailing zeros
- *
- * @details Very fast even on non-optimized platforms by using a De Bruijn
- * sequence. \n Try __builtin_clz if available, otherwise fallback to a portable
- * implementation. \n In fallback_clz, use popcount and lowbit if POPCOUNT and
- * POPCNT are available, make sure popcount is fast. \n Then use De Bruijn
- * sequence, just a bit slower than popcount + lowbit.
- *
- * @tparam T Must be an unsigned integral type
- */
+/// @brief Count trailing zeros of a nonzero value.
+/// @pre x != 0. Use countr_zero when zero is possible.
 template <nonbool_unsigned_integral T>
 WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int ctz(T x) noexcept {
     int ans;
