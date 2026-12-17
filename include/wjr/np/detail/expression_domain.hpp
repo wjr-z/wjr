@@ -5,11 +5,27 @@
 
 namespace wjr::np::detail {
 
-// Metadata only: no dummy mdspan or fictitious pointer range is constructed.
+// Share immutable static dimensions and keep runtime indexing a single array lookup.
 template <class Extents>
-struct expression_sum_domain {
-    using layout_type = layout_right;
+struct expression_domain_shape {
     std::array<size_t, Extents::rank()> shape{};
+};
+
+template <class Extents>
+requires(Extents::rank_dynamic() == 0)
+struct expression_domain_shape<Extents> {
+    static constexpr auto shape = [] {
+        std::array<size_t, Extents::rank()> result{};
+        for (size_t axis = 0; axis != Extents::rank(); ++axis)
+            result[axis] = Extents::static_extent(axis);
+        return result;
+    }();
+};
+
+template <class Extents>
+struct expression_sum_domain : expression_domain_shape<Extents> {
+    using layout_type = layout_right;
+    using expression_domain_shape<Extents>::shape;
     static constexpr size_t rank() noexcept { return Extents::rank(); }
     constexpr size_t extent(size_t axis) const noexcept { return shape[axis]; }
     constexpr bool empty() const noexcept {
@@ -19,20 +35,10 @@ struct expression_sum_domain {
         return false;
     }
     constexpr size_t linear_size() const noexcept {
-        if constexpr (Extents::rank_dynamic() == 0) {
-            constexpr auto count = [] {
-                size_t result = 1;
-                for (size_t axis = 0; axis != Extents::rank(); ++axis)
-                    result *= Extents::static_extent(axis);
-                return result;
-            }();
-            return count;
-        } else {
-            size_t result = 1;
-            for (auto count : shape)
-                result *= count;
-            return result;
-        }
+        size_t result = 1;
+        for (auto count : shape)
+            result *= count;
+        return result;
     }
 };
 
@@ -41,8 +47,6 @@ WJR_INTRINSIC_INLINE constexpr auto bind_expression_sum_domain(const E &expressi
     using extents_type = typename E::extents_type;
     expression_sum_domain<extents_type> domain;
     if constexpr (extents_type::rank_dynamic() == 0) {
-        for (size_t axis = 0; axis != E::rank(); ++axis)
-            domain.shape[axis] = extents_type::static_extent(axis);
         assert_expression_shape(domain, expression);
     } else {
         std::array<typename extents_type::index_type, E::rank()> shape{};
