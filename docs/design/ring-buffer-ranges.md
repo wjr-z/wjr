@@ -43,7 +43,27 @@ operation adds a runtime equality test before logical position calculation.
 These changes add no fields to iterators or buffers. Existing mutation
 invalidation rules are unchanged.
 
+## Batch append and consumption
+
+```cpp
+wjr::ring_buffer<int> queue;
+queue.reserve(64);
+queue.append_range(std::array{2, 3, 5, 7});
+queue.consume(3); // The remaining front is 7. Capacity is unchanged.
+```
+
+`consume(n)` requires `n <= size()`. It destroys the first `n` elements in
+FIFO order, including across the wrap point. It retains storage and moves no
+remaining elements. With trivial destruction and no allocator hooks, removing
+a batch only updates the head and size.
+
+For a sized contiguous source of the same trivially copyable type, append
+can copy into at most two storage segments after reserving capacity. Short
+batches use direct construction. Custom allocator construction, potentially
+throwing iteration and nontrivial elements retain the element-wise path.
+
 Focused tests cover mutable/const iterator concepts, wrapped storage, counted
 sentinels, streams, move-only elements, allocator identity and allocation count,
-throwing sources, capacity reuse and oversized lazy ranges. No throughput claim
-or additional benchmark is introduced by this interoperability change.
+throwing sources, capacity reuse and oversized lazy ranges. The
+`wjr_ring_buffer_cycle` benchmark compares element-wise and batch processing
+on a preallocated queue.
