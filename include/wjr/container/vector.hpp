@@ -52,6 +52,7 @@
 #include <wjr/memory/allocate_at_least.hpp>
 #include <wjr/memory/copy.hpp>
 #include <wjr/memory/temporary_value_allocator.hpp>
+#include <wjr/scope_exit.hpp>
 
 namespace wjr {
 
@@ -801,22 +802,6 @@ private:
         }
     }();
 
-    class _construction_rollback {
-    public:
-        constexpr explicit _construction_rollback(basic_vector &owner) noexcept
-            : m_owner(std::addressof(owner)) {}
-        _construction_rollback(const _construction_rollback &) = delete;
-        _construction_rollback &operator=(const _construction_rollback &) = delete;
-        constexpr ~_construction_rollback() noexcept {
-            if (m_owner != nullptr)
-                m_owner->_get_size() = 0;
-        }
-        constexpr void release() noexcept { m_owner = nullptr; }
-
-    private:
-        basic_vector *m_owner;
-    };
-
     struct _no_storage_rollback {
         template <typename Deleter>
         constexpr _no_storage_rollback(_grow_storage_type *, const Deleter &) noexcept {}
@@ -824,15 +809,26 @@ private:
         constexpr void release() noexcept {}
     };
 
-    template <typename Ty>
-    WJR_CONSTEXPR20 void _construct_n(const size_type n, Ty &&val) {
+    static constexpr void _reset_size(basic_vector &owner) noexcept { owner._get_size() = 0; }
+
+    // Storage publishes the final size before the elements are live. The uninitialized
+    // algorithms destroy a partial prefix on failure. The delegating constructor must
+    // then free the storage without destroying that prefix a second time.
+    template <typename Initialize>
+    WJR_INTRINSIC_CONSTEXPR20 void _construct_storage(size_type n, Initialize initialize) {
         if (WJR_LIKELY(n != 0)) {
-            auto &al = _get_allocator();
             uninitialized_construct(n, n);
-            _construction_rollback rollback(*this);
-            wjr::uninitialized_fill_n_using_allocator(data(), n, al, std::forward<Ty>(val));
+            detail::scope_exit_for<basic_vector, _reset_size> rollback(*this);
+            initialize(data(), _get_allocator());
             rollback.release();
         }
+    }
+
+    template <typename Ty>
+    WJR_CONSTEXPR20 void _construct_n(const size_type n, Ty &&val) {
+        _construct_storage(n, [&](pointer dst, _Alty &al) {
+            wjr::uninitialized_fill_n_using_allocator(dst, n, al, std::forward<Ty>(val));
+        });
     }
 
 public:
@@ -870,13 +866,9 @@ private:
         std::is_nothrow_copy_constructible_v<value_type>)
         : basic_vector(al) {
         const auto size = other.size();
-        if (WJR_LIKELY(size != 0)) {
-            uninitialized_construct(size, size);
-            _construction_rollback rollback(*this);
-            wjr::uninitialized_copy_n_restrict_using_allocator(other.data(), size, data(),
-                                                               _get_allocator());
-            rollback.release();
-        }
+        _construct_storage(size, [&](pointer dst, _Alty &al) {
+            wjr::uninitialized_copy_n_restrict_using_allocator(other.data(), size, dst, al);
+        });
     }
 
     template <typename _Alloc>
@@ -1875,14 +1867,10 @@ private:
 
     template <typename Iter, typename Sentinel>
     WJR_CONSTEXPR20 void _construct_n(const size_type n, Iter first, Sentinel last) {
-        if (WJR_LIKELY(n != 0)) {
-            auto &al = _get_allocator();
-            uninitialized_construct(n, n);
-            _construction_rollback rollback(*this);
-            wjr::uninitialized_copy_restrict_using_allocator(std::move(first), std::move(last),
-                                                             data(), al);
-            rollback.release();
-        }
+        _construct_storage(n, [&](pointer dst, _Alty &al) {
+            wjr::uninitialized_copy_restrict_using_allocator(std::move(first), std::move(last), dst,
+                                                             al);
+        });
     }
 
     template <typename Iter>
