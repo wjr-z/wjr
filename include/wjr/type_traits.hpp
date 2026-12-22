@@ -515,12 +515,13 @@ WJR_CONST constexpr bool in_range(WJR_MAYBE_UNUSED U value) noexcept {
 }
 
 /// @private Internal implementation for checking if From can be converted to To without value loss
-template <typename From, typename To, typename Enable = void>
+template <typename From, typename To>
 struct _is_value_preserving_impl : std::false_type {};
 
 /// @private Specialization for integral types
 template <typename From, typename To>
-struct _is_value_preserving_impl<From, To, std::enable_if_t<std::is_integral_v<From>>>
+requires std::is_integral_v<From>
+struct _is_value_preserving_impl<From, To>
     : std::bool_constant<in_range<To>(std::numeric_limits<From>::min()) &&
                          in_range<To>(std::numeric_limits<From>::max())> {};
 

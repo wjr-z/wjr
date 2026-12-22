@@ -66,8 +66,8 @@ private:
 };
 
 template <typename T, typename TagT>
-struct container_of_fn<capture_leaf<T, TagT>, void,
-                       std::enable_if_t<std::is_standard_layout_v<T>>> {
+requires std::is_standard_layout_v<T>
+struct container_of_fn<capture_leaf<T, TagT>> {
     using base_type = capture_leaf<T, TagT>;
     using value_type = T;
 

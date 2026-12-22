@@ -148,14 +148,15 @@ WJR_INTRINSIC_INLINE constexpr void try_uninitialized_append(Container &cont, Si
 }
 
 /// @private
-template <typename T, typename = void>
+template <typename T>
 struct _container_traits_base_iterator_helper {
     using iterator = T;
 };
 
 /// @private
 template <typename T>
-struct _container_traits_base_iterator_helper<T, std::void_t<typename T::iterator>> {
+requires requires { typename T::iterator; }
+struct _container_traits_base_iterator_helper<T> {
     using iterator = typename T::iterator;
 };
 
