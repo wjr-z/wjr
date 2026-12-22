@@ -21,11 +21,12 @@ template <typename Iter>
 using iterator_difference_t = std::iter_difference_t<Iter>;
 
 /// @private Preserve void value types of legacy output iterators.
-template <typename Iter, typename = void>
+template <typename Iter>
 struct _iterator_value_impl : std::iterator_traits<Iter> {};
 
 template <typename Iter>
-struct _iterator_value_impl<Iter, std::void_t<std::iter_value_t<Iter>>> {
+requires requires { typename std::iter_value_t<Iter>; }
+struct _iterator_value_impl<Iter> {
     using value_type = std::iter_value_t<Iter>;
 };
 
@@ -49,19 +50,14 @@ template <typename T>
 using iterator_common_reference_t =
     common_reference_t<iterator_reference_t<T>, iterator_value_t<T> &>;
 
-template <typename Iter, typename = void>
-struct _is_iterator_impl : std::false_type {};
-
+namespace iterator_detail {
 template <typename Iter>
-struct _is_iterator_impl<Iter, std::void_t<typename std::iterator_traits<Iter>::iterator_category>>
-    : std::true_type {};
+concept has_category = requires { typename iterator_category_t<Iter>; };
+} // namespace iterator_detail
 
-/**
- * @brief Check if type is an iterator
- * @tparam Iter Type to check
- */
+/// Check for the legacy category independently of the customizable public trait.
 template <typename Iter>
-struct is_iterator : _is_iterator_impl<Iter> {};
+struct is_iterator : std::bool_constant<iterator_detail::has_category<Iter>> {};
 
 template <typename Iter>
 inline constexpr bool is_iterator_v = is_iterator<Iter>::value;
@@ -75,13 +71,13 @@ template <typename Iter>
 concept legacy_iterator = is_iterator_v<Iter>;
 
 /// @private
-template <typename Iter, typename Category, typename = void>
+template <typename Iter, typename Category>
 struct _is_category_iterator_impl : std::false_type {};
 
 /// @private
 template <typename Iter, typename Category>
-struct _is_category_iterator_impl<
-    Iter, Category, std::void_t<typename std::iterator_traits<Iter>::iterator_category>>
+requires iterator_detail::has_category<Iter>
+struct _is_category_iterator_impl<Iter, Category>
     : std::is_base_of<Category, iterator_category_t<Iter>> {};
 
 /**

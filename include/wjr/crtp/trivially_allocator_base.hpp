@@ -19,13 +19,13 @@ WJR_REGISTER_HAS_TYPE(is_non_trivially_allocator_destroy,
                       std::declval<Alloc &>().destroy(std::declval<Obj *>()), Alloc, Obj);
 
 /// @private
-template <typename Alloc, typename = void>
+template <typename Alloc>
 struct _is_trivially_allocator_impl : std::false_type {};
 
 /// @private
 template <typename Alloc>
-struct _is_trivially_allocator_impl<Alloc, std::enable_if_t<has_is_trivially_allocator_v<Alloc>>>
-    : Alloc::is_trivially_allocator {};
+requires has_is_trivially_allocator_v<Alloc>
+struct _is_trivially_allocator_impl<Alloc> : Alloc::is_trivially_allocator {};
 
 /**
  * @brief Default construct, destruct allocator.

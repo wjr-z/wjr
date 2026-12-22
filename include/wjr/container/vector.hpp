@@ -608,13 +608,14 @@ struct small_vector_grow_storage {
 };
 
 namespace detail {
-template <typename Storage, typename = void>
+template <typename Storage>
 struct get_grow_storage {
     using type = Storage;
 };
 
 template <typename Storage>
-struct get_grow_storage<Storage, std::void_t<typename Storage::grow_storage_type>> {
+requires requires { typename Storage::grow_storage_type; }
+struct get_grow_storage<Storage> {
     using type = typename Storage::grow_storage_type;
 };
 
@@ -2865,8 +2866,8 @@ struct get_relocate_mode<basic_vector<S>> {
 };
 
 template <typename S>
-struct container_of_fn<basic_vector<S>, void,
-                       std::enable_if_t<std::is_standard_layout_v<basic_vector<S>>>> {
+requires std::is_standard_layout_v<basic_vector<S>>
+struct container_of_fn<basic_vector<S>> {
     using base_type = basic_vector<S>;
     using value_type = S;
 
@@ -2886,9 +2887,8 @@ struct container_of_fn<basic_vector<S>, void,
 };
 
 template <typename S>
-struct container_of_fn<basic_vector<S>, void,
-                       std::enable_if_t<!std::is_standard_layout_v<basic_vector<S>> &&
-                                        sizeof(basic_vector<S>) == sizeof(S)>> {
+requires(!std::is_standard_layout_v<basic_vector<S>> && sizeof(basic_vector<S>) == sizeof(S))
+struct container_of_fn<basic_vector<S>> {
     using base_type = basic_vector<S>;
     using value_type = S;
 
