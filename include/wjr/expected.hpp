@@ -209,8 +209,8 @@ constexpr Result transform_error(Self &&self, Func &&func) {
 }
 
 template <typename T, typename E,
-          bool Destructor = is_void_or_v<T, std::is_trivially_destructible<T>> &&
-                            std::is_trivially_destructible_v<E>>
+          bool TrivialDestructor = is_void_or_v<T, std::is_trivially_destructible<T>> &&
+                                   std::is_trivially_destructible_v<E>>
 struct expected_storage_base {
     constexpr expected_storage_base() noexcept(std::is_nothrow_default_constructible_v<T>)
         : m_has_val(true), m_val() {}
@@ -264,75 +264,13 @@ struct expected_storage_base {
 
     WJR_CONSTEXPR20 expected_storage_base(enable_default_constructor_t) noexcept {}
 
-    ~expected_storage_base() = default;
-
-    WJR_PURE constexpr bool has_value() const noexcept { return m_has_val; }
-    constexpr void set_valid() noexcept { m_has_val = true; }
-    constexpr void set_invalid() noexcept { m_has_val = false; }
-
-    bool m_has_val;
-    union {
-        T m_val;
-        E m_err;
-    };
-};
-
-template <typename T, typename E>
-struct expected_storage_base<T, E, false> {
-    constexpr expected_storage_base() noexcept(std::is_nothrow_default_constructible_v<T>)
-        : m_has_val(true), m_val() {}
-
-    template <typename... Args>
-    constexpr expected_storage_base(std::in_place_t, Args &&...args) noexcept(
-        std::is_nothrow_constructible_v<T, Args...>)
-        : m_has_val(true), m_val(std::forward<Args>(args)...) {}
-
-    template <typename Factory>
-    constexpr expected_storage_base(in_place_invoke_t, std::in_place_t, Factory &&factory)
-        : m_has_val(true), m_val(std::forward<Factory>(factory)()) {}
-
-    template <typename... Args>
-    constexpr expected_storage_base(unexpect_t, Args &&...args) noexcept(
-        std::is_nothrow_constructible_v<E, Args...>)
-        : m_has_val(false), m_err(std::forward<Args>(args)...) {}
-
-    template <typename Factory>
-    constexpr expected_storage_base(in_place_invoke_t, unexpect_t, Factory &&factory)
-        : m_has_val(false), m_err(std::forward<Factory>(factory)()) {}
-
-    template <typename Other>
-    constexpr expected_storage_base(converting_t, bool has_val, Other &&other)
-        : m_has_val(has_val) {
-        if (has_val) {
-            wjr::construct_at(std::addressof(m_val), std::forward<Other>(other).m_val);
-        } else {
-            wjr::construct_at(std::addressof(m_err), std::forward<Other>(other).m_err);
-        }
-    }
-
-    expected_storage_base(const expected_storage_base &)
-    requires(std::is_trivially_copy_constructible_v<T> && std::is_trivially_copy_constructible_v<E>)
+    ~expected_storage_base()
+    requires TrivialDestructor
     = default;
-    constexpr expected_storage_base(const expected_storage_base &other)
-    requires(!(std::is_trivially_copy_constructible_v<T> &&
-               std::is_trivially_copy_constructible_v<E>))
-        : expected_storage_base(converting_t{}, other.has_value(), other) {}
-
-    expected_storage_base(expected_storage_base &&)
-    requires(std::is_trivially_move_constructible_v<T> && std::is_trivially_move_constructible_v<E>)
-    = default;
-    constexpr expected_storage_base(expected_storage_base &&other) noexcept(
-        std::is_nothrow_move_constructible_v<T> && std::is_nothrow_move_constructible_v<E>)
-    requires(!(std::is_trivially_move_constructible_v<T> &&
-               std::is_trivially_move_constructible_v<E>))
-        : expected_storage_base(converting_t{}, other.has_value(), std::move(other)) {}
-    expected_storage_base &operator=(const expected_storage_base &) = default;
-    expected_storage_base &operator=(expected_storage_base &&) = default;
-
-    WJR_CONSTEXPR20 expected_storage_base(enable_default_constructor_t) noexcept {}
-
     ~expected_storage_base() noexcept(std::is_nothrow_destructible_v<T> &&
-                                      std::is_nothrow_destructible_v<E>) {
+                                      std::is_nothrow_destructible_v<E>)
+    requires(!TrivialDestructor)
+    {
         if (m_has_val) {
             std::destroy_at(std::addressof(m_val));
         } else {
@@ -351,8 +289,8 @@ struct expected_storage_base<T, E, false> {
     };
 };
 
-template <typename E>
-struct expected_storage_base<void, E, true> {
+template <typename E, bool TrivialDestructor>
+struct expected_storage_base<void, E, TrivialDestructor> {
     constexpr expected_storage_base() noexcept : m_has_val(true) {}
 
     constexpr expected_storage_base(std::in_place_t) noexcept : m_has_val(true) {}
@@ -393,61 +331,12 @@ struct expected_storage_base<void, E, true> {
 
     WJR_CONSTEXPR20 expected_storage_base(enable_default_constructor_t) noexcept {}
 
-    ~expected_storage_base() = default;
-
-    WJR_PURE constexpr bool has_value() const noexcept { return m_has_val; }
-    constexpr void set_valid() noexcept { m_has_val = true; }
-    constexpr void set_invalid() noexcept { m_has_val = false; }
-
-    bool m_has_val;
-    union {
-        E m_err;
-    };
-};
-
-template <typename E>
-struct expected_storage_base<void, E, false> {
-    constexpr expected_storage_base() noexcept : m_has_val(true) {}
-
-    constexpr expected_storage_base(std::in_place_t) noexcept : m_has_val(true) {}
-
-    template <typename... Args>
-    constexpr expected_storage_base(unexpect_t, Args &&...args) noexcept(
-        std::is_nothrow_constructible_v<E, Args...>)
-        : m_has_val(false), m_err(std::forward<Args>(args)...) {}
-
-    template <typename Factory>
-    constexpr expected_storage_base(in_place_invoke_t, unexpect_t, Factory &&factory)
-        : m_has_val(false), m_err(std::forward<Factory>(factory)()) {}
-
-    template <typename Other>
-    constexpr expected_storage_base(converting_t, bool has_val, Other &&other)
-        : m_has_val(has_val) {
-        if (!has_val) {
-            wjr::construct_at(std::addressof(m_err), std::forward<Other>(other).m_err);
-        }
-    }
-
-    expected_storage_base(const expected_storage_base &)
-    requires(std::is_trivially_copy_constructible_v<E>)
+    ~expected_storage_base()
+    requires TrivialDestructor
     = default;
-    constexpr expected_storage_base(const expected_storage_base &other)
-    requires(!(std::is_trivially_copy_constructible_v<E>))
-        : expected_storage_base(converting_t{}, other.has_value(), other) {}
-
-    expected_storage_base(expected_storage_base &&)
-    requires(std::is_trivially_move_constructible_v<E>)
-    = default;
-    constexpr expected_storage_base(expected_storage_base &&other) noexcept(
-        std::is_nothrow_move_constructible_v<E>)
-    requires(!(std::is_trivially_move_constructible_v<E>))
-        : expected_storage_base(converting_t{}, other.has_value(), std::move(other)) {}
-    expected_storage_base &operator=(const expected_storage_base &) = default;
-    expected_storage_base &operator=(expected_storage_base &&) = default;
-
-    WJR_CONSTEXPR20 expected_storage_base(enable_default_constructor_t) noexcept {}
-
-    ~expected_storage_base() noexcept(std::is_nothrow_destructible_v<E>) {
+    ~expected_storage_base() noexcept(std::is_nothrow_destructible_v<E>)
+    requires(!TrivialDestructor)
+    {
         if (!m_has_val) {
             std::destroy_at(std::addressof(m_err));
         }
@@ -463,8 +352,8 @@ struct expected_storage_base<void, E, false> {
     };
 };
 
-template <typename T, typename E, E uniq_success>
-struct expected_storage_base<T, compressed_value<E, uniq_success>, true> {
+template <typename T, typename E, E uniq_success, bool TrivialDestructor>
+struct expected_storage_base<T, compressed_value<E, uniq_success>, TrivialDestructor> {
     constexpr expected_storage_base() noexcept(std::is_nothrow_default_constructible_v<T>)
         : m_val(), m_err(uniq_success) {}
 
@@ -521,79 +410,13 @@ struct expected_storage_base<T, compressed_value<E, uniq_success>, true> {
 
     WJR_CONSTEXPR20 expected_storage_base(enable_default_constructor_t) noexcept {}
 
-    ~expected_storage_base() = default;
-
-    WJR_PURE constexpr bool has_value() const noexcept { return m_err == uniq_success; }
-    constexpr void set_valid() noexcept { m_err = uniq_success; }
-    constexpr void set_invalid() noexcept {}
-
-    union {
-        T m_val;
-    };
-
-    E m_err;
-};
-
-template <typename T, typename E, E uniq_success>
-struct expected_storage_base<T, compressed_value<E, uniq_success>, false> {
-    constexpr expected_storage_base() noexcept(std::is_nothrow_default_constructible_v<T>)
-        : m_val(), m_err(uniq_success) {}
-
-    template <typename... Args>
-    constexpr expected_storage_base(std::in_place_t, Args &&...args) noexcept(
-        std::is_nothrow_constructible_v<T, Args...>)
-        : m_val(std::forward<Args>(args)...), m_err(uniq_success) {}
-
-    template <typename Factory>
-    constexpr expected_storage_base(in_place_invoke_t, std::in_place_t, Factory &&factory)
-        : m_val(std::forward<Factory>(factory)()), m_err(uniq_success) {}
-
-    template <typename... Args>
-    constexpr expected_storage_base(unexpect_t, Args &&...args) noexcept(
-        std::is_nothrow_constructible_v<E, Args...>)
-        : m_err(std::forward<Args>(args)...) {
-        WJR_ASSERT_ASSUME_L2(!has_value());
-    }
-
-    template <typename Factory>
-    constexpr expected_storage_base(in_place_invoke_t, unexpect_t, Factory &&factory)
-        : m_err(std::forward<Factory>(factory)()) {
-        WJR_ASSERT_ASSUME_L2(!has_value());
-    }
-
-    template <typename Other>
-    constexpr expected_storage_base(converting_t, bool has_val, Other &&other)
-        : m_err(has_val ? uniq_success : E(std::forward<Other>(other).m_err)) {
-        if (has_val) {
-            wjr::construct_at(std::addressof(m_val), std::forward<Other>(other).m_val);
-        }
-
-        WJR_ASSERT_ASSUME_L2(has_val == has_value());
-    }
-
-    expected_storage_base(const expected_storage_base &)
-    requires(std::is_trivially_copy_constructible_v<T> && std::is_trivially_copy_constructible_v<E>)
+    ~expected_storage_base()
+    requires TrivialDestructor
     = default;
-    constexpr expected_storage_base(const expected_storage_base &other)
-    requires(!(std::is_trivially_copy_constructible_v<T> &&
-               std::is_trivially_copy_constructible_v<E>))
-        : expected_storage_base(converting_t{}, other.has_value(), other) {}
-
-    expected_storage_base(expected_storage_base &&)
-    requires(std::is_trivially_move_constructible_v<T> && std::is_trivially_move_constructible_v<E>)
-    = default;
-    constexpr expected_storage_base(expected_storage_base &&other) noexcept(
-        std::is_nothrow_move_constructible_v<T> && std::is_nothrow_move_constructible_v<E>)
-    requires(!(std::is_trivially_move_constructible_v<T> &&
-               std::is_trivially_move_constructible_v<E>))
-        : expected_storage_base(converting_t{}, other.has_value(), std::move(other)) {}
-    expected_storage_base &operator=(const expected_storage_base &) = default;
-    expected_storage_base &operator=(expected_storage_base &&) = default;
-
-    WJR_CONSTEXPR20 expected_storage_base(enable_default_constructor_t) noexcept {}
-
     ~expected_storage_base() noexcept(std::is_nothrow_destructible_v<T> &&
-                                      std::is_nothrow_destructible_v<E>) {
+                                      std::is_nothrow_destructible_v<E>)
+    requires(!TrivialDestructor)
+    {
         if (has_value()) {
             std::destroy_at(std::addressof(m_val));
         }
