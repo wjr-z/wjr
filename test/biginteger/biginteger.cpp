@@ -893,6 +893,42 @@ TEST(biginteger, addsubmul_from_zero_matches_gmp) {
     mpz_clears(lhs_gmp, rhs_gmp, result_gmp, nullptr);
 }
 
+TEST(biginteger, in_place_scalar_product_matches_gmp) {
+    const biginteger wide = (biginteger(1) << 260) + 17;
+    mpz_t accumulator_gmp, lhs_gmp, rhs_gmp, expected;
+    mpz_inits(accumulator_gmp, lhs_gmp, rhs_gmp, expected, nullptr);
+    for (const biginteger &lhs : {biginteger(71), wide, biginteger(-wide)}) {
+        copy(lhs_gmp, lhs);
+        if (lhs.is_negate()) {
+            mpz_neg(lhs_gmp, lhs_gmp);
+        }
+        for (const int rhs : {0, 1, 2, -3}) {
+            mpz_set_si(rhs_gmp, rhs);
+            for (const biginteger &initial : {biginteger(29), wide, biginteger(-wide)}) {
+                copy(accumulator_gmp, initial);
+                if (initial.is_negate()) {
+                    mpz_neg(accumulator_gmp, accumulator_gmp);
+                }
+
+                biginteger result = initial;
+                mpz_set(expected, accumulator_gmp);
+                mpz_addmul(expected, lhs_gmp, rhs_gmp);
+                result += lhs * rhs;
+                EXPECT_EQ(result.is_negate(), mpz_sgn(expected) < 0);
+                EXPECT_TRUE(equal(result, expected));
+
+                result = initial;
+                mpz_set(expected, accumulator_gmp);
+                mpz_submul(expected, lhs_gmp, rhs_gmp);
+                result -= rhs * lhs;
+                EXPECT_EQ(result.is_negate(), mpz_sgn(expected) < 0);
+                EXPECT_TRUE(equal(result, expected));
+            }
+        }
+    }
+    mpz_clears(accumulator_gmp, lhs_gmp, rhs_gmp, expected, nullptr);
+}
+
 TEST(biginteger, mul_1) {
 
     const int T = 64;
