@@ -35,6 +35,7 @@ set(BENCHMARK_ALL_SRCS
     ${CMAKE_CURRENT_SOURCE_DIR}/src/function_ref_bind.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/container.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/json.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/from_chars_integer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/json_direct.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/memory.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/text_writer.cpp
