@@ -120,6 +120,13 @@ them. This ownership cleanup also covers the reused legacy bulk-insert core.
 Element/allocator destruction and deallocation must not throw. Fixed-capacity
 storage keeps its existing sufficient-capacity precondition.
 
+Growth distinguishes append, middle insertion and replacement at compile time.
+The incoming values are constructed before moving any existing elements so an
+aliased fill value or emplacement argument remains valid. The allocation guard
+releases raw storage after the guards for completed ranges have run. Counted
+range insertion keeps its cursor and construction loop together to preserve
+inlining, and shares the allocation guard with growth and reserve.
+
 Rollback storage is compile-time disabled for pointer input with nonthrowing
 element construction/movement, trivial allocator hooks and nonthrowing storage
 transfer. Pointer cursors remain values; noncopyable input cursors are advanced
