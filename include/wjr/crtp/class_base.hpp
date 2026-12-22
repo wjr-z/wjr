@@ -23,25 +23,15 @@ struct enable_default_constructor_t {
 
 inline constexpr enable_default_constructor_t enable_default_constructor{};
 
+// Constrain the defaulted overload. GCC 12 can ignore a constrained deleted
+// overload paired with an unconstrained default. Keep an explicit deleted
+// fallback for moves so an rvalue cannot bind to the copy operation here.
 template <bool Enable, typename Tag>
 struct enable_default_constructor_base {
-    enable_default_constructor_base() = default;
-    enable_default_constructor_base(const enable_default_constructor_base &) = default;
-    enable_default_constructor_base(enable_default_constructor_base &&) = default;
-    enable_default_constructor_base &operator=(const enable_default_constructor_base &) = default;
-    enable_default_constructor_base &operator=(enable_default_constructor_base &&) = default;
-
-protected:
-    constexpr explicit enable_default_constructor_base(enable_default_constructor_t) noexcept {}
-};
-
-template <typename Tag>
-struct enable_default_constructor_base<false, Tag> {
     enable_default_constructor_base() = delete;
-    enable_default_constructor_base(const enable_default_constructor_base &) = default;
-    enable_default_constructor_base(enable_default_constructor_base &&) = default;
-    enable_default_constructor_base &operator=(const enable_default_constructor_base &) = default;
-    enable_default_constructor_base &operator=(enable_default_constructor_base &&) = default;
+    enable_default_constructor_base()
+    requires Enable
+    = default;
 
 protected:
     constexpr explicit enable_default_constructor_base(enable_default_constructor_t) noexcept {}
@@ -50,19 +40,10 @@ protected:
 template <bool Enable, typename Tag>
 struct enable_copy_constructor_base {
     enable_copy_constructor_base() = default;
-    enable_copy_constructor_base(const enable_copy_constructor_base &) = default;
-    enable_copy_constructor_base(enable_copy_constructor_base &&) = default;
-    enable_copy_constructor_base &operator=(const enable_copy_constructor_base &) = default;
-    enable_copy_constructor_base &operator=(enable_copy_constructor_base &&) = default;
-
-protected:
-    constexpr explicit enable_copy_constructor_base(enable_default_constructor_t) noexcept {}
-};
-
-template <typename Tag>
-struct enable_copy_constructor_base<false, Tag> {
-    enable_copy_constructor_base() = default;
     enable_copy_constructor_base(const enable_copy_constructor_base &) = delete;
+    enable_copy_constructor_base(const enable_copy_constructor_base &)
+    requires Enable
+    = default;
     enable_copy_constructor_base(enable_copy_constructor_base &&) = default;
     enable_copy_constructor_base &operator=(const enable_copy_constructor_base &) = default;
     enable_copy_constructor_base &operator=(enable_copy_constructor_base &&) = default;
@@ -75,19 +56,10 @@ template <bool Enable, typename Tag>
 struct enable_move_constructor_base {
     enable_move_constructor_base() = default;
     enable_move_constructor_base(const enable_move_constructor_base &) = default;
-    enable_move_constructor_base(enable_move_constructor_base &&) = default;
-    enable_move_constructor_base &operator=(const enable_move_constructor_base &) = default;
-    enable_move_constructor_base &operator=(enable_move_constructor_base &&) = default;
-
-protected:
-    constexpr explicit enable_move_constructor_base(enable_default_constructor_t) noexcept {}
-};
-
-template <typename Tag>
-struct enable_move_constructor_base<false, Tag> {
-    enable_move_constructor_base() = default;
-    enable_move_constructor_base(const enable_move_constructor_base &) = default;
     enable_move_constructor_base(enable_move_constructor_base &&) = delete;
+    enable_move_constructor_base(enable_move_constructor_base &&)
+    requires Enable
+    = default;
     enable_move_constructor_base &operator=(const enable_move_constructor_base &) = default;
     enable_move_constructor_base &operator=(enable_move_constructor_base &&) = default;
 
@@ -100,19 +72,10 @@ struct enable_copy_assignment_base {
     enable_copy_assignment_base() = default;
     enable_copy_assignment_base(const enable_copy_assignment_base &) = default;
     enable_copy_assignment_base(enable_copy_assignment_base &&) = default;
-    enable_copy_assignment_base &operator=(const enable_copy_assignment_base &) = default;
-    enable_copy_assignment_base &operator=(enable_copy_assignment_base &&) = default;
-
-protected:
-    constexpr explicit enable_copy_assignment_base(enable_default_constructor_t) noexcept {}
-};
-
-template <typename Tag>
-struct enable_copy_assignment_base<false, Tag> {
-    enable_copy_assignment_base() = default;
-    enable_copy_assignment_base(const enable_copy_assignment_base &) = default;
-    enable_copy_assignment_base(enable_copy_assignment_base &&) = default;
     enable_copy_assignment_base &operator=(const enable_copy_assignment_base &) = delete;
+    enable_copy_assignment_base &operator=(const enable_copy_assignment_base &)
+    requires Enable
+    = default;
     enable_copy_assignment_base &operator=(enable_copy_assignment_base &&) = default;
 
 protected:
@@ -125,19 +88,10 @@ struct enable_move_assignment_base {
     enable_move_assignment_base(const enable_move_assignment_base &) = default;
     enable_move_assignment_base(enable_move_assignment_base &&) = default;
     enable_move_assignment_base &operator=(const enable_move_assignment_base &) = default;
-    enable_move_assignment_base &operator=(enable_move_assignment_base &&) = default;
-
-protected:
-    constexpr explicit enable_move_assignment_base(enable_default_constructor_t) noexcept {}
-};
-
-template <typename Tag>
-struct enable_move_assignment_base<false, Tag> {
-    enable_move_assignment_base() = default;
-    enable_move_assignment_base(const enable_move_assignment_base &) = default;
-    enable_move_assignment_base(enable_move_assignment_base &&) = default;
-    enable_move_assignment_base &operator=(const enable_move_assignment_base &) = default;
     enable_move_assignment_base &operator=(enable_move_assignment_base &&) = delete;
+    enable_move_assignment_base &operator=(enable_move_assignment_base &&)
+    requires Enable
+    = default;
 
 protected:
     constexpr explicit enable_move_assignment_base(enable_default_constructor_t) noexcept {}
@@ -150,20 +104,10 @@ struct enable_destructor_base {
     enable_destructor_base(enable_destructor_base &&) = default;
     enable_destructor_base &operator=(const enable_destructor_base &) = default;
     enable_destructor_base &operator=(enable_destructor_base &&) = default;
-    ~enable_destructor_base() = default;
-
-protected:
-    constexpr explicit enable_destructor_base(enable_default_constructor_t) noexcept {}
-};
-
-template <typename Tag>
-struct enable_destructor_base<false, Tag> {
-    enable_destructor_base() = default;
-    enable_destructor_base(const enable_destructor_base &) = default;
-    enable_destructor_base(enable_destructor_base &&) = default;
-    enable_destructor_base &operator=(const enable_destructor_base &) = default;
-    enable_destructor_base &operator=(enable_destructor_base &&) = default;
     ~enable_destructor_base() = delete;
+    ~enable_destructor_base()
+    requires Enable
+    = default;
 
 protected:
     constexpr explicit enable_destructor_base(enable_default_constructor_t) noexcept {}
