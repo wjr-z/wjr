@@ -154,29 +154,29 @@ template <template <typename...> typename C, typename... Args>
 struct tp_product;
 
 /// @private
-template <typename Enable, template <typename...> typename C, typename... Args>
+template <template <typename...> typename C, typename... Args>
 struct _tp_product_helper {
     using type = tp_list<>;
 };
 
 /// @private
-template <typename Enable, template <typename...> typename C, typename T>
-struct _tp_product_helper<Enable, C, T> {
+template <template <typename...> typename C, typename T>
+struct _tp_product_helper<C, T> {
     using type = tp_list<tp_rename_t<T, C>>;
 };
 
 /// @private
 template <template <typename...> typename C, typename T, template <typename...> typename C1,
           typename... Args1, typename... Args>
-struct _tp_product_helper<std::enable_if_t<sizeof...(Args1) != 0, void>, C, T, C1<Args1...>,
-                          Args...> {
-    using type = tp_concat_t<
-        typename _tp_product_helper<void, C, tp_push_back_t<T, Args1>, Args...>::type...>;
+requires(sizeof...(Args1) != 0)
+struct _tp_product_helper<C, T, C1<Args1...>, Args...> {
+    using type =
+        tp_concat_t<typename _tp_product_helper<C, tp_push_back_t<T, Args1>, Args...>::type...>;
 };
 
 template <template <typename...> typename C, typename... Args>
 struct tp_product {
-    using type = typename _tp_product_helper<void, C, tp_list<>, Args...>::type;
+    using type = typename _tp_product_helper<C, tp_list<>, Args...>::type;
 };
 
 /**
@@ -204,33 +204,33 @@ template <typename C>
 using tp_reverse_t = typename tp_reverse<C>::type;
 
 /// @private
-template <typename Enable, size_t idx, typename C, template <typename...> typename P>
+template <size_t idx, typename C, template <typename...> typename P>
 struct _tp_find_if_helper;
 
 /// @private
-template <typename Enable, size_t idx, template <typename...> typename C, typename T,
-          typename... Args, template <typename...> typename P>
-struct _tp_find_if_helper<Enable, idx, C<T, Args...>, P> {
-    constexpr static size_t value = _tp_find_if_helper<void, idx + 1, C<Args...>, P>::value;
+template <size_t idx, template <typename...> typename C, typename T, typename... Args,
+          template <typename...> typename P>
+struct _tp_find_if_helper<idx, C<T, Args...>, P> {
+    constexpr static size_t value = _tp_find_if_helper<idx + 1, C<Args...>, P>::value;
 };
 
 /// @private
-template <typename Enable, size_t idx, template <typename...> typename C,
-          template <typename...> typename P>
-struct _tp_find_if_helper<Enable, idx, C<>, P> {
+template <size_t idx, template <typename...> typename C, template <typename...> typename P>
+struct _tp_find_if_helper<idx, C<>, P> {
     constexpr static size_t value = -1;
 };
 
 /// @private
 template <size_t idx, template <typename...> typename C, typename T, typename... Args,
           template <typename...> typename P>
-struct _tp_find_if_helper<std::enable_if_t<P<T>::value, void>, idx, C<T, Args...>, P> {
+requires(bool(P<T>::value))
+struct _tp_find_if_helper<idx, C<T, Args...>, P> {
     constexpr static size_t value = idx;
 };
 
 template <typename C, template <typename...> typename P>
 struct tp_find_if {
-    constexpr static size_t value = _tp_find_if_helper<void, 0, C, P>::value;
+    constexpr static size_t value = _tp_find_if_helper<0, C, P>::value;
 };
 
 template <typename C, template <typename...> typename P>
