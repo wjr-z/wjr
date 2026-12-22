@@ -743,44 +743,36 @@ struct _aligned_storage_t {
 };
 
 template <typename T, bool Constructor, bool Destructor>
-struct _uninitialized_base;
+struct _uninitialized_base {
+    _uninitialized_base(const _uninitialized_base &) = default;
+    _uninitialized_base(_uninitialized_base &&) = default;
+    _uninitialized_base &operator=(const _uninitialized_base &) = default;
+    _uninitialized_base &operator=(_uninitialized_base &&) = default;
 
-/**
- * @brief Keep separate default constructors to preserve inherited storage triviality.
- * @note GCC 12 loses trivial default construction in uninitialized<int> when these
- * constructors are replaced by constrained prospective constructors in one template.
- */
-#define WJR_REGISTER_UNION_BASE(CON, DES)                                                          \
-    template <typename T>                                                                          \
-    struct _uninitialized_base<T, CON, DES> {                                                      \
-        _uninitialized_base(const _uninitialized_base &) = default;                                \
-        _uninitialized_base(_uninitialized_base &&) = default;                                     \
-        _uninitialized_base &operator=(const _uninitialized_base &) = default;                     \
-        _uninitialized_base &operator=(_uninitialized_base &&) = default;                          \
-                                                                                                   \
-        constexpr _uninitialized_base() WJR_PP_BOOL_IF(CON, = default, noexcept {});               \
-                                                                                                   \
-        template <typename... Args>                                                                \
-        constexpr _uninitialized_base(Args &&...args) noexcept(                                    \
-            std::is_nothrow_constructible_v<T, Args...>)                                           \
-            : m_value(std::forward<Args>(args)...) {}                                              \
-                                                                                                   \
-        constexpr _uninitialized_base(enable_default_constructor_t) noexcept {}                    \
-                                                                                                   \
-        ~_uninitialized_base() WJR_PP_BOOL_IF(DES, = default, noexcept {});                        \
-                                                                                                   \
-        union {                                                                                    \
-            T m_value;                                                                             \
-            _aligned_storage_t<T> m_storage;                                                       \
-        };                                                                                         \
-    }
+    // GCC 12 loses trivial default construction in derived wrappers if both
+    // overloads are constrained. Only override the default for inactive storage.
+    constexpr _uninitialized_base() = default;
+    constexpr _uninitialized_base() noexcept
+    requires(!Constructor)
+    {}
 
-WJR_REGISTER_UNION_BASE(0, 0);
-WJR_REGISTER_UNION_BASE(0, 1);
-WJR_REGISTER_UNION_BASE(1, 0);
-WJR_REGISTER_UNION_BASE(1, 1);
+    template <typename... Args>
+    constexpr _uninitialized_base(Args &&...args) noexcept(
+        std::is_nothrow_constructible_v<T, Args...>)
+        : m_value(std::forward<Args>(args)...) {}
 
-#undef WJR_REGISTER_UNION_BASE
+    constexpr _uninitialized_base(enable_default_constructor_t) noexcept {}
+
+    ~_uninitialized_base() = default;
+    ~_uninitialized_base() noexcept
+    requires(!Destructor)
+    {}
+
+    union {
+        T m_value;
+        _aligned_storage_t<T> m_storage;
+    };
+};
 
 template <typename T>
 using _uninitialized_base_selector =

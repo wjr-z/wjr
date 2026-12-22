@@ -74,10 +74,78 @@ static_assert(can_emplace<wjr::uninitialized<no_default>, int>);
 static_assert(!can_emplace<wjr::uninitialized<no_default>, const char *>);
 static_assert(std::is_constructible_v<wjr::uninitialized<throwing_destructor>, int>);
 static_assert(!std::constructible_from<throwing_destructor, int>);
-static_assert(sizeof(wjr::uninitialized<aligned>) == sizeof(aligned));
-static_assert(alignof(wjr::uninitialized<aligned>) == alignof(aligned));
 static_assert(
     std::same_as<decltype(*std::declval<const wjr::uninitialized<int> &&>()), const int &&>);
+
+// A user-provided default constructor must not cost trivial copies or relocation.
+struct custom_default {
+    int value;
+    custom_default() noexcept : value(42) {}
+};
+
+template <typename T>
+constexpr bool storage_traits() {
+    using raw = wjr::uninitialized<T>;
+    using lazy = wjr::lazy_initialized<T>;
+    return sizeof(raw) == sizeof(T) && alignof(raw) == alignof(T) && sizeof(lazy) == sizeof(T) &&
+           alignof(lazy) == alignof(T) &&
+           std::is_trivially_default_constructible_v<raw> ==
+               std::is_trivially_default_constructible_v<T> &&
+           std::is_trivially_default_constructible_v<lazy> ==
+               std::is_trivially_default_constructible_v<T> &&
+           std::is_trivially_destructible_v<raw> && std::is_trivially_destructible_v<lazy> &&
+           std::is_trivially_copyable_v<lazy> &&
+           wjr::get_relocate_mode_v<lazy> == wjr::relocate_t::trivial;
+}
+
+static_assert(storage_traits<int>());
+static_assert(storage_traits<aligned>());
+static_assert(storage_traits<custom_default>());
+static_assert(!std::is_trivially_destructible_v<wjr::uninitialized<tracked>>);
+static_assert(!std::is_trivially_copyable_v<wjr::lazy_initialized<tracked>>);
+static_assert(wjr::get_relocate_mode_v<wjr::lazy_initialized<tracked>> == wjr::relocate_t::normal);
+static_assert(std::is_nothrow_destructible_v<wjr::uninitialized<throwing_destructor>>);
+static_assert(!std::is_nothrow_destructible_v<wjr::lazy_initialized<throwing_destructor>>);
+
+TEST(lifetime_storage, relocate_overaligned_values) {
+    using storage = wjr::lazy_initialized<aligned>;
+    std::allocator<storage> alloc;
+    auto *src = alloc.allocate(2);
+    auto *dst = alloc.allocate(2);
+    std::construct_at(src, aligned{11});
+    std::construct_at(src + 1, aligned{23});
+    EXPECT_EQ(wjr::uninitialized_relocate_n(src, 2, dst), dst + 2);
+    EXPECT_EQ(dst[0]->value, 11);
+    EXPECT_EQ(dst[1]->value, 23);
+    std::destroy_n(dst, 2);
+    alloc.deallocate(dst, 2);
+    alloc.deallocate(src, 2);
+}
+
+#if !defined(WJR_DISABLE_EXCEPTIONS)
+TEST(lifetime_storage, retry_after_failed_emplace) {
+    struct failure {};
+    struct value {
+        int *destroyed;
+        value(int &count, bool fail) : destroyed(&count) {
+            if (fail)
+                throw failure{};
+        }
+        ~value() { ++*destroyed; }
+    };
+
+    int destroyed = 0;
+    {
+        wjr::uninitialized<value> storage;
+        EXPECT_THROW(storage.emplace(destroyed, true), failure);
+        EXPECT_EQ(destroyed, 0);
+        storage.emplace(destroyed, false);
+        storage.reset();
+        EXPECT_EQ(destroyed, 1);
+    }
+    EXPECT_EQ(destroyed, 1);
+}
+#endif
 
 TEST(lifetime_storage, explicit_lifetime) {
     tracked::constructed = tracked::destroyed = 0;
