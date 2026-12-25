@@ -865,6 +865,27 @@ public:
         --_get_size();
     }
 
+    /// @brief Remove a prefix in FIFO order, retaining the allocation.
+    /// @pre n <= size().
+    WJR_CONSTEXPR20 void consume(size_type n) noexcept {
+        WJR_ASSERT(n <= size());
+        if (n == 0) {
+            return;
+        }
+        auto &head = _get_head();
+        const auto first = static_cast<size_type>(_get_buf_end() - head);
+        auto &al = _get_allocator();
+        if (n < first) {
+            destroy_n_using_allocator(head, n, al);
+            head += n;
+        } else {
+            destroy_n_using_allocator(head, first, al);
+            destroy_n_using_allocator(data(), n - first, al);
+            head = data() + (n - first);
+        }
+        _get_size() -= n;
+    }
+
     WJR_CONSTEXPR20 void pop_back() noexcept {
         WJR_ASSERT(!empty());
         pointer &_tail = _get_tail();
@@ -930,6 +951,48 @@ public:
         }
     }
 
+private:
+    template <typename Range>
+    static constexpr bool _can_append_contiguous =
+        std::ranges::contiguous_range<Range> &&
+        std::same_as<std::ranges::range_value_t<Range>, value_type> &&
+        !std::is_volatile_v<std::remove_reference_t<std::ranges::range_reference_t<Range>>> &&
+        std::is_trivially_copyable_v<value_type> &&
+        std::is_trivially_constructible_v<value_type, std::ranges::range_reference_t<Range>> &&
+        is_trivially_allocator_construct_v<_Alty, value_type,
+                                           std::ranges::range_reference_t<Range>> &&
+        requires(Range &range, std::ranges::iterator_t<Range> &it,
+                 std::ranges::sentinel_t<Range> &last) {
+            { std::ranges::begin(range) } noexcept;
+            { std::ranges::end(range) } noexcept;
+            { std::ranges::data(range) } noexcept;
+            { it != last } noexcept;
+            { *it } noexcept;
+            { ++it } noexcept;
+        };
+
+    // Capacity is reserved. At most one split is possible, including an exact end hit.
+    template <typename T>
+    WJR_CONSTEXPR20 void _append_contiguous(T *src, size_type n) {
+        auto &tail = _get_tail();
+        if (n <= 3) {
+            for (size_type i = 0; i < n; ++i) {
+                wjr::construct_at(tail, src[i]);
+                increment(tail);
+            }
+        } else {
+            const auto first = static_cast<size_type>(_get_buf_end() - tail);
+            if (n < first) {
+                tail = wjr::uninitialized_copy_n_restrict(src, n, tail);
+            } else {
+                wjr::uninitialized_copy_n_restrict(src, first, tail);
+                tail = wjr::uninitialized_copy_n_restrict(src + first, n - first, data());
+            }
+        }
+        _get_size() += n;
+    }
+
+public:
     /**
      * @brief Append a range in order; a sized range reserves its final capacity once.
      * @pre The source does not overlap this container's live elements.
@@ -942,6 +1005,12 @@ public:
             const auto count = container_detail::checked_range_size<size_type>(
                 range, max_size() - size(), "ring_buffer::append_range: size overflow");
             reserve(size() + count);
+            if constexpr (_can_append_contiguous<Range>) {
+                if (!std::is_constant_evaluated()) {
+                    _append_contiguous(std::ranges::data(range), count);
+                    return;
+                }
+            }
         }
         for (auto &&value : range) {
             emplace_back(std::forward<decltype(value)>(value));
