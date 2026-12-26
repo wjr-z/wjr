@@ -97,11 +97,19 @@ struct simd_shift<avx> {
     }
 
     WJR_INTRINSIC_INLINE static __m256i mergel(__m256i lo, __m256i hi) noexcept {
+        #if WJR_HAS_SIMD(AVX512VL) && WJR_HAS_SIMD(AVX512F)
+        return _mm256_alignr_epi64(hi, lo, 1);
+        #else
         return _mm256_permute4x64_epi64(_mm256_blend_epi32(lo, hi, 0b0000'0011), 0b00'11'10'01);
+        #endif
     }
 
     WJR_INTRINSIC_INLINE static __m256i merger(__m256i lo, __m256i hi) noexcept {
+        #if WJR_HAS_SIMD(AVX512VL) && WJR_HAS_SIMD(AVX512F)
+        return _mm256_alignr_epi64(hi, lo, 3);
+        #else
         return _mm256_permute4x64_epi64(_mm256_blend_epi32(hi, lo, 0b1100'0000), 0b10'01'00'11);
+        #endif
     }
 };
 
