@@ -26,25 +26,18 @@ inline constexpr size_t toom5_sqr_threshold = WJR_TOOM5_SQR_THRESHOLD;
 
 constexpr size_t toom22_s_itch(size_t m) noexcept { return m * 4 + (m / 2) + 64; }
 
-// After d splits, ceil(n / 2^d) < Threshold iff (n - 1) / (Threshold - 1)
-// is less than 2^d. The depth is at most the number of bits in size_t.
-template <size_t Threshold>
-consteval size_t toom2_depth(size_t n) noexcept {
-    static_assert(Threshold >= 2, "Karatsuba must stop before splitting a single limb");
-    return n == 0 ? 0 : std::bit_width((n - 1) / (Threshold - 1));
-}
-
-// Exact scratch: S(n) = 0 below Threshold, otherwise 2*l + S(l),
-// l = ceil(n/2). The three products reuse the same child scratch.
-// Use 2*n + a compile-time offset to avoid walking the recursion at run time.
+// The three products share a tail: S(n) = 2*l + S(l), l = ceil(n/2),
+// with S(n) = 0 below Threshold. Bound S by 2*n plus a constant.
 template <size_t Threshold, size_t Next>
 constexpr size_t toom2_itch(size_t n) noexcept {
     if constexpr (Next <= Threshold) {
         return 0; // Empty dispatch interval.
     } else {
-        constexpr auto depth = toom2_depth<Threshold>(Next - 1);
-        // At the last split x >= Threshold, the unused part of 2*x is
-        // 2*floor(x/2). Each earlier odd split costs at most two limbs.
+        static_assert(Threshold >= 2, "Karatsuba must stop before splitting a single limb");
+        // Split d+1 occurs iff n-1 >= (Threshold-1)*2^d. Maximize at n = Next-1.
+        constexpr size_t depth = std::bit_width((Next - 2) / (Threshold - 1));
+        // Each earlier odd split costs two limbs. The last saves 2*floor(Threshold/2)
+        // or more. Equality holds at n = 1 + (Threshold-1)*2^(depth-1).
         return 2 * n + 2 * (depth - 1) - 2 * (Threshold / 2);
     }
 }
