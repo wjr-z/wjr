@@ -419,6 +419,33 @@ TEST(biginteger, basecase_sqr_row_carries) {
     }
 }
 
+TEST(biginteger, toom_interpolation_exact_divisions) {
+    // Cover seven-, eight- and nine-point interpolation, including short high blocks.
+    for (const auto [n, m] :
+         {std::pair{209, 209}, std::pair{513, 257}, std::pair{803, 803}, std::pair{1040, 1040}}) {
+        SCOPED_TRACE(testing::Message() << n << " x " << m);
+        std::vector<uint64_t> a(n), b(m), actual(n + m), expected(n + m);
+        for (int i = 0; i < n; ++i) {
+            a[i] = i % 3 == 0 ? UINT64_MAX : (i + 1) * 0x9e3779b97f4a7c15ull;
+        }
+        for (int i = 0; i < m; ++i) {
+            b[i] = i % 2 == 0 ? (uint64_t{1} << 63) : UINT64_MAX - i;
+        }
+        basecase_mul_s(expected.data(), a.data(), n, b.data(), m);
+        if (n == m) {
+            mul_n(actual.data(), a.data(), b.data(), n);
+        } else {
+            mul_s(actual.data(), a.data(), n, b.data(), m);
+        }
+        ASSERT_EQ(actual, expected);
+        if (n == m) {
+            basecase_mul_s(expected.data(), a.data(), n, a.data(), n);
+            sqr(actual.data(), a.data(), n);
+            ASSERT_EQ(actual, expected);
+        }
+    }
+}
+
 TEST(biginteger, sqr_all_ones_fft_boundary) {
     // With the default thresholds this reaches a 26-limb square via the FFT.
     constexpr size_t n = 3201;
