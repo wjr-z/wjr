@@ -7,6 +7,40 @@
 namespace wjr {
 namespace {
 
+// Only the excess limbs of the longer operand participate in carry propagation.
+WJR_INTRINSIC_INLINE uint64_t toom_submul(uint64_t *dst, size_t n, const uint64_t *src, size_t m,
+                                          uint64_t high, uint64_t multiplier) noexcept {
+    WJR_ASSERT_ASSUME(n >= m);
+    auto borrow = submul_1(dst, src, m, multiplier);
+    if (n != m) {
+        borrow = subc_1(dst + m, dst + m, n - m, borrow);
+    }
+    return high - borrow;
+}
+
+WJR_INTRINSIC_INLINE uint64_t toom_addlsh(uint64_t *dst, const uint64_t *a, size_t n,
+                                          const uint64_t *b, size_t m, uint64_t high,
+                                          unsigned int shift) noexcept {
+    WJR_ASSERT_ASSUME(n >= m);
+    auto carry = addlsh_n(dst, a, b, m, shift);
+    if (n != m) {
+        carry = addc_1(dst + m, a + m, n - m, carry);
+    }
+    return high + carry;
+}
+
+WJR_INTRINSIC_INLINE uint64_t toom_addlsh_long(uint64_t *dst, const uint64_t *a, size_t m,
+                                               const uint64_t *b, size_t n, uint64_t high,
+                                               unsigned int shift) noexcept {
+    WJR_ASSERT_ASSUME(n >= m);
+    auto carry = addlsh_n(dst, a, b, m, shift);
+    if (n != m) {
+        const auto upper = lshift_n(dst + m, b + m, n - m, shift);
+        carry = upper + addc_1(dst + m, dst + m, n - m, carry);
+    }
+    return (high << shift) + carry;
+}
+
 /**
  * @todo carry-flag in toom_interpolation struct's bits.
  */
@@ -256,7 +290,7 @@ void toom_interpolation_6p_s(uint64_t *WJR_RESTRICT dst, uint64_t *w1p, size_t l
     cf2 -= cf1 + subc_n(w2p, w2p, w1p, l * 2);
 
     // W3 = W3 - 4 * W5;
-    WJR_SUBMUL_1_S(w3p, l * 2, w5p, rn + rm, cf3, 0, 4, cf3);
+    cf3 = toom_submul(w3p, l * 2, w5p, rn + rm, cf3, 4);
 
     // W1 = W1 - W3;
     cf1 -= cf3 + subc_n(w1p, w1p, w3p, l * 2);
@@ -407,7 +441,7 @@ void toom_interpolation_7p_s(uint64_t *WJR_RESTRICT dst, uint64_t *w1p, size_t l
     cf4 -= cf1 + subc_n(w4p, w4p, w1p, l * 2);
     (void)rshift_n(w4p, w4p, l * 2, 2, cf4);
     cf4 >>= 2;
-    WJR_SUBMUL_1_S(w4p, l * 2, w6p, rn + rm, cf4, 0, 16, cf4);
+    cf4 = toom_submul(w4p, l * 2, w6p, rn + rm, cf4, 16);
 
     //  W3 =(W2 - W3)/2
     if (!neg3) {
@@ -524,7 +558,7 @@ void toom_eval_2_exp(toom_eval_opposite_exp_args &args) noexcept {
         cf0 += addlsh_n(t0p, t0p, wp + len * i, len, exp * i);
     }
 
-    WJR_ADDLSH_S(t0p, t0p, len, wp + len * (k - 1), rest, cf0, 0, exp * (k - 1), cf0);
+    cf0 = toom_addlsh(t0p, t0p, len, wp + len * (k - 1), rest, cf0, exp * (k - 1));
 }
 
 WJR_NODISCARD bool toom_eval_opposite_2_exp(toom_eval_opposite_exp_args_k3 &args) noexcept {
@@ -535,7 +569,7 @@ WJR_NODISCARD bool toom_eval_opposite_2_exp(toom_eval_opposite_exp_args_k3 &args
     uint64_t cft1;
 
     // deal with odd position
-    WJR_ADDLSH_S(t1p, wp, len, wp + len * 2, rest, 0, 0, exp * 2, cft1);
+    cft1 = toom_addlsh(t1p, wp, len, wp + len * 2, rest, 0, exp * 2);
 
     // deal with even position
     uint64_t cfstk = lshift_n(stk, wp + len, len, exp);
@@ -552,7 +586,7 @@ WJR_NODISCARD bool toom_eval_opposite_half_exp(toom_eval_opposite_exp_args_k3 &a
     uint64_t cft1;
 
     // deal with odd position
-    WJR_ADDLSH_NS(t1p, wp + len * 2, rest, wp, len, 0, 0, exp * 2, cft1);
+    cft1 = toom_addlsh_long(t1p, wp + len * 2, rest, wp, len, 0, exp * 2);
 
     // deal with even position
     const uint64_t cfstk = lshift_n(stk, wp + len, len, exp);
@@ -582,9 +616,9 @@ WJR_NODISCARD bool toom_eval_opposite_2_exp(toom_eval_opposite_exp_args &args) n
     }
 
     if (k & 1) {
-        WJR_ADDLSH_S(t1p, t1p, len, wp + len * (k - 1), rest, cft1, 0, exp * (k - 1), cft1);
+        cft1 = toom_addlsh(t1p, t1p, len, wp + len * (k - 1), rest, cft1, exp * (k - 1));
     } else {
-        WJR_ADDLSH_S(stk, stk, len, wp + len * (k - 1), rest, cfstk, 0, exp * (k - 1), cfstk);
+        cfstk = toom_addlsh(stk, stk, len, wp + len * (k - 1), rest, cfstk, exp * (k - 1));
     }
 
     cf0 = cft1 + cfstk + addc_n(t0p, t1p, stk, len);
@@ -613,10 +647,10 @@ WJR_NODISCARD bool toom_eval_opposite_half_exp(toom_eval_opposite_exp_args &args
     }
 
     if (k & 1) {
-        WJR_ADDLSH_NS(t1p, wp + len * (k - 1), rest, t1p, len, 0, cft1, exp * 2, cft1);
+        cft1 = toom_addlsh_long(t1p, wp + len * (k - 1), rest, t1p, len, cft1, exp * 2);
         cfstk = (cfstk << exp) + lshift_n(stk, stk, len, exp);
     } else {
-        WJR_ADDLSH_NS(stk, wp + len * (k - 1), rest, stk, len, 0, cfstk, exp * 2, cfstk);
+        cfstk = toom_addlsh_long(stk, wp + len * (k - 1), rest, stk, len, cfstk, exp * 2);
         cft1 = (cft1 << exp) + lshift_n(t1p, t1p, len, exp);
     }
 
@@ -1156,7 +1190,7 @@ void toom_interpolation_9p_s(uint64_t *WJR_RESTRICT dst, uint64_t *w1p, size_t l
     cf2 -= subc_s(w2p, w2p, l * 2, w8p, rn + rm);
 
     // W4 -= 256*W8
-    WJR_SUBMUL_1_S(w4p, l * 2, w8p, rn + rm, cf4, 0, 256, cf4);
+    cf4 = toom_submul(w4p, l * 2, w8p, rn + rm, cf4, 256);
 
     // W6 -= W8
     cf6 -= subc_s(w6p, w6p, l * 2, w8p, rn + rm);
@@ -1173,7 +1207,7 @@ void toom_interpolation_9p_s(uint64_t *WJR_RESTRICT dst, uint64_t *w1p, size_t l
         uint64_t cft = 0;
 
         // tmp = 16*W8+W6;
-        WJR_ADDLSH_S(tmp, w6p, l * 2, w8p, rn + rm, cf6, 0, 4, cft);
+        cft = toom_addlsh(tmp, w6p, l * 2, w8p, rn + rm, cf6, 4);
 
         // tmp = 16*tmp+W4;
         cft = addlsh_n(tmp, w4p, tmp, l * 2, 4) + 16 * cft + cf4;
@@ -1328,7 +1362,7 @@ void toom42_mul_s(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, co
 
     // W0 = U0 +(U1 +(U2 + U3<<1)<<1)<<1 : (non-negative) u(2)
     {
-        WJR_ADDLSH_S(w0p, u2p, l, u3p, rn, 0, 0, 1, cf0);
+        cf0 = toom_addlsh(w0p, u2p, l, u3p, rn, 0, 1);
         cf0 += cf0 + addlsh_n(w0p, u1p, w0p, l, 1);
         cf0 += cf0 + addlsh_n(w0p, u0p, w0p, l, 1);
         WJR_ASSERT(cf0 <= 14);
@@ -1651,7 +1685,7 @@ void toom43_mul_s(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, co
     WJR_ASSERT(cft0 <= 4);
 
     //  T1 = (U1 + 4U3) << 1;
-    WJR_ADDLSH_S(t1p, u1p, l, u3p, rn, 0, 0, 2, cft1);
+    cft1 = toom_addlsh(t1p, u1p, l, u3p, rn, 0, 2);
     cft1 += cft1 + lshift_n(t1p, t1p, l, 1);
     WJR_ASSERT(cft1 <= 9);
 
@@ -1839,7 +1873,7 @@ void toom53_mul_s(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, co
     WJR_ASSERT(cft2 <= 6);
 
     //  T1 = U0 + (U2 + 4U4) << 2;
-    WJR_ADDLSH_S(t1p, u2p, l, u4p, rn, 0, 0, 2, cft1);
+    cft1 = toom_addlsh(t1p, u2p, l, u4p, rn, 0, 2);
     cft1 = cft1 * 4 + addlsh_n(t1p, u0p, t1p, l, 2);
 
     //  W1 = (U1 + 4U3) << 1;
@@ -1865,12 +1899,12 @@ void toom53_mul_s(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, co
     cft0 = addlsh_n(t0p, u1p, u0p, l, 1);
     cft0 += cft0 + addlsh_n(t0p, u2p, t0p, l, 1);
     cft0 += cft0 + addlsh_n(t0p, u3p, t0p, l, 1);
-    WJR_ADDLSH_NS(t0p, u4p, rn, t0p, l, 0, cft0, 1, cft0);
+    cft0 = toom_addlsh_long(t0p, u4p, rn, t0p, l, cft0, 1);
     WJR_ASSERT(cft0 <= 30);
 
     //  T1 = (2V0 + V1) << 1 + V2; 4 * v(1/2)
     cft1 = addlsh_n(t1p, v1p, v0p, l, 1);
-    WJR_ADDLSH_NS(t1p, v2p, rm, t1p, l, 0, cft1, 1, cft1);
+    cft1 = toom_addlsh_long(t1p, v2p, rm, t1p, l, cft1, 1);
     WJR_ASSERT(cft1 <= 6);
 
     //  W5 = T0 * T1; 64 * f(1/2)
@@ -2029,7 +2063,7 @@ void toom44_mul_s(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, co
     WJR_ASSERT(cft0 <= 4);
 
     //  T2 = (U1 + 4U3) << 1;
-    WJR_ADDLSH_S(t2p, u1p, l, u3p, rn, 0, 0, 2, cft2);
+    cft2 = toom_addlsh(t2p, u1p, l, u3p, rn, 0, 2);
     cft2 += cft2 + lshift_n(t2p, t2p, l, 1);
     WJR_ASSERT(cft2 <= 9);
 
@@ -2046,7 +2080,7 @@ void toom44_mul_s(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, co
     WJR_ASSERT(cf5 <= 4);
 
     //  T2 = (V1 + 4V3) << 1;
-    WJR_ADDLSH_S(t2p, v1p, l, v3p, rm, 0, 0, 2, cft2);
+    cft2 = toom_addlsh(t2p, v1p, l, v3p, rm, 0, 2);
     cft2 += cft2 + lshift_n(t2p, t2p, l, 1);
     WJR_ASSERT(cft2 <= 9);
 
@@ -2068,13 +2102,13 @@ void toom44_mul_s(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, co
     //  T0 = ((2U0 + U1) << 1 + U2) << 1 + U3; 8 * u(1/2)
     cft0 = addlsh_n(t0p, u1p, u0p, l, 1);
     cft0 += cft0 + addlsh_n(t0p, u2p, t0p, l, 1);
-    WJR_ADDLSH_NS(t0p, u3p, rn, t0p, l, 0, cft0, 1, cft0);
+    cft0 = toom_addlsh_long(t0p, u3p, rn, t0p, l, cft0, 1);
     WJR_ASSERT(cft0 <= 14);
 
     //  T1 = ((2V0 + V1) << 1 + V2) << 1 + V3; 8 * v(1/2)
     cft1 = addlsh_n(t1p, v1p, v0p, l, 1);
     cft1 += cft1 + addlsh_n(t1p, v2p, t1p, l, 1);
-    WJR_ADDLSH_NS(t1p, v3p, rm, t1p, l, 0, cft1, 1, cft1);
+    cft1 = toom_addlsh_long(t1p, v3p, rm, t1p, l, cft1, 1);
     WJR_ASSERT(cft1 <= 14);
 
     //  W5 = T0 * T1; 64 * f(1/2)
@@ -2202,7 +2236,7 @@ void toom4_sqr(uint64_t *WJR_RESTRICT dst, const uint64_t *src, size_t n, uint64
     WJR_ASSERT(cft0 <= 4);
 
     //  T2 = (U1 + 4U3) << 1;
-    WJR_ADDLSH_S(t2p, u1p, l, u3p, rn, 0, 0, 2, cft2);
+    cft2 = toom_addlsh(t2p, u1p, l, u3p, rn, 0, 2);
     cft2 += cft2 + lshift_n(t2p, t2p, l, 1);
     WJR_ASSERT(cft2 <= 9);
 
@@ -2225,7 +2259,7 @@ void toom4_sqr(uint64_t *WJR_RESTRICT dst, const uint64_t *src, size_t n, uint64
     //  T0 = ((2U0 + U1) << 1 + U2) << 1 + U3; 8 * u(1/2)
     cft0 = addlsh_n(t0p, u1p, u0p, l, 1);
     cft0 += cft0 + addlsh_n(t0p, u2p, t0p, l, 1);
-    WJR_ADDLSH_NS(t0p, u3p, rn, t0p, l, 0, cft0, 1, cft0);
+    cft0 = toom_addlsh_long(t0p, u3p, rn, t0p, l, cft0, 1);
     WJR_ASSERT(cft0 <= 14);
 
     //  W5 = T0 ^ 2; 64 * f(1/2)
