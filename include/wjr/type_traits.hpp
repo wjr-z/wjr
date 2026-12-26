@@ -14,7 +14,6 @@
 #define WJR_TYPE_TRAITS_HPP__
 
 #include <climits>
-#include <concepts>
 #include <functional>
 #include <limits>
 #include <type_traits>
@@ -128,22 +127,6 @@ struct is_any_of : std::disjunction<std::is_same<T, Args>...> {};
 
 template <typename T, typename... Args>
 inline constexpr bool is_any_of_v = is_any_of<T, Args...>::value;
-
-/**
- * @brief Remove const, volatile, and reference qualifiers from type
- *
- * Equivalent to C++20 std::remove_cvref. Removes cv-qualifiers and
- * reference qualifiers in one step.
- *
- * @tparam T Type to transform
- */
-template <typename T>
-struct remove_cvref {
-    using type = std::remove_cvref_t<T>;
-};
-
-template <typename T>
-using remove_cvref_t = typename remove_cvref<T>::type;
 
 /// @private
 template <size_t n>
@@ -406,18 +389,6 @@ struct get_place_index<std::in_place_index_t<idx>> {
 template <typename T>
 inline constexpr size_t get_place_index_v = get_place_index<T>::value;
 
-template <typename Derived, typename Base>
-struct is_derived_from : std::bool_constant<std::derived_from<Derived, Base>> {};
-
-template <typename Derived, typename Base>
-inline constexpr bool is_derived_from_v = is_derived_from<Derived, Base>::value;
-
-template <typename From, typename To>
-struct is_convertible_to : std::bool_constant<std::convertible_to<From, To>> {};
-
-template <typename From, typename To>
-inline constexpr bool is_convertible_to_v = is_convertible_to<From, To>::value;
-
 constexpr auto to_signed(nonbool_integral auto value) noexcept {
     return static_cast<std::make_signed_t<decltype(value)>>(value);
 }
@@ -546,18 +517,6 @@ WJR_REGISTER_HAS_COMPARE(greater_equal, std::greater_equal<>);
 WJR_REGISTER_HAS_TYPE(compare_is_transparent, std::declval<typename Compare::is_transparent>(),
                       Compare);
 
-template <typename T>
-struct is_bounded_array : std::bool_constant<std::is_bounded_array_v<T>> {};
-
-template <typename T>
-inline constexpr bool is_bounded_array_v = is_bounded_array<T>::value;
-
-template <typename T>
-struct is_unbounded_array : std::bool_constant<std::is_unbounded_array_v<T>> {};
-
-template <typename T>
-inline constexpr bool is_unbounded_array_v = is_unbounded_array<T>::value;
-
 template <typename Unqualified, bool IsConst, bool IsVol>
 struct _cv_selector;
 
@@ -674,7 +633,7 @@ struct _xref<Tp &&> {
 
 template <typename Tp1, typename Tp2>
 using _basic_common_ref =
-    typename basic_common_reference<remove_cvref_t<Tp1>, remove_cvref_t<Tp2>,
+    typename basic_common_reference<std::remove_cvref_t<Tp1>, std::remove_cvref_t<Tp2>,
                                     _xref<Tp1>::template _type, _xref<Tp2>::template _type>::type;
 
 template <typename... Tp>

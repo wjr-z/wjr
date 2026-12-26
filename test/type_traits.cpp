@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <concepts>
 #include <cstddef>
 #include <string>
 #include <utility>
@@ -8,6 +9,19 @@
 #include <wjr/container/detail/vector_size_reference.hpp>
 #include <wjr/container/type_traits.hpp>
 #include <wjr/type_traits.hpp>
+
+namespace {
+struct common_left {};
+struct common_right {};
+} // namespace
+
+template <template <typename> class LQual, template <typename> class RQual>
+struct wjr::basic_common_reference<common_left, common_right, LQual, RQual> {
+    using type = std::pair<LQual<int>, RQual<int>>;
+};
+
+static_assert(std::same_as<wjr::common_reference_t<const common_left &, volatile common_right &&>,
+                           std::pair<const int &, volatile int &&>>);
 
 using namespace wjr;
 
@@ -21,7 +35,7 @@ static_assert(container_traits<std::vector<uint8_t>>::is_contiguous_v);
 static_assert(container_traits<std::vector<uint8_t>>::is_trivially_contiguous_v);
 
 struct base {};
-struct derived : base {};
+
 static_assert(std::is_same_v<unref_wrapper_t<const std::reference_wrapper<int> &>, int &>);
 static_assert(std::is_same_v<unref_wrapper_t<std::reference_wrapper<const int>>, const int &>);
 static_assert(std::is_same_v<unref_wrapper_t<int (&)[3]>, int *>);
@@ -29,28 +43,6 @@ static_assert(std::is_same_v<unref_wrapper_t<int (&)(double)>, int (*)(double)>)
 
 using size_proxy = default_vector_size_reference<int *, std::size_t>;
 static_assert(std::is_same_v<unref_wrapper_t<const size_proxy &>, std::size_t &>);
-
-struct private_base : private base {};
-struct other_derived : base {};
-struct ambiguous_base : derived, other_derived {};
-struct explicit_int {
-    explicit operator int() const noexcept;
-};
-
-static_assert(!is_derived_from_v<private_base, base>);
-static_assert(!is_derived_from_v<ambiguous_base, base>);
-static_assert(is_derived_from_v<base, base>);
-static_assert(!is_convertible_to_v<explicit_int, int>);
-static_assert(is_convertible_to_v<void, void>);
-static_assert(!is_convertible_to_v<const int &, int &>);
-static_assert(is_bounded_array_v<const int[2][3]>);
-static_assert(!is_bounded_array_v<int[]>);
-static_assert(is_unbounded_array_v<const int[][3]>);
-static_assert(!is_unbounded_array_v<int (&)[3]>);
-static_assert(std::is_same_v<remove_cvref_t<const volatile int (&)[2]>, int[2]>);
-static_assert(std::is_same_v<remove_cvref_t<int (&)(double)>, int(double)>);
-static_assert(!std::is_same_v<remove_cvref<int>, std::remove_cvref<int>>);
-static_assert(!std::is_same_v<is_bounded_array<int[2]>, std::is_bounded_array<int[2]>>);
 
 enum class signed_enum : int8_t { minimum = INT8_MIN, maximum = INT8_MAX };
 enum class unsigned_enum : uint64_t { zero = 0, maximum = UINT64_MAX };
@@ -109,7 +101,6 @@ static_assert(
     std::is_same_v<multi_conditional_t<std::false_type, int, std::true_type, long, char>, long>);
 static_assert(is_any_of_v<int, char, int, long>);
 static_assert(!is_any_of_v<int, char, long>);
-static_assert(std::is_same_v<remove_cvref_t<const int &>, int>);
 static_assert(std::is_same_v<uint_t<32>, uint32_t>);
 static_assert(std::is_same_v<int_t<64>, int64_t>);
 static_assert(std::is_same_v<usint_t<32, true>, int32_t>);
@@ -126,10 +117,6 @@ static_assert(is_swappable_v<int> && !is_swappable_v<not_swappable>);
 static_assert(std::is_same_v<unref_wrapper_t<std::reference_wrapper<int>>, int &>);
 static_assert(is_default_convertible_v<int>);
 static_assert(get_place_index_v<std::in_place_index_t<3>> == 3);
-static_assert(is_derived_from_v<derived, base>);
-static_assert(!is_derived_from_v<base, derived>);
-static_assert(is_convertible_to_v<int, long>);
-static_assert(!is_convertible_to_v<std::string, int>);
 static_assert(to_signed(uint32_t(3)) == 3);
 static_assert(to_unsigned(int32_t(-1)) == UINT32_MAX);
 static_assert(cmp_equal(-1, -1));
