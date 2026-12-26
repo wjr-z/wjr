@@ -26,14 +26,12 @@ static_assert(std::is_same_v<decltype(wjr::byteswap(uint32_t{})), uint32_t>);
 static_assert(std::is_same_v<decltype(wjr::byteswap(uint64_t{})), uint64_t>);
 static_assert(noexcept(wjr::byteswap(uint64_t{})));
 
-#if defined(WJR_CPP_20)
 static_assert(wjr::byteswap(uint8_t{0xab}) == uint8_t{0xab});
 static_assert(wjr::byteswap(uint16_t{0x0123}) == uint16_t{0x2301});
 static_assert(wjr::byteswap(uint32_t{0x01234567}) == uint32_t{0x67452301});
 static_assert(wjr::byteswap(uint64_t{0x0123456789abcdef}) == uint64_t{0xefcdab8967452301});
 static_assert(wjr::byteswap(UINT64_MAX) == UINT64_MAX);
 static_assert(wjr::byteswap(uint64_t{0}) == 0);
-#endif
 
 template <typename T>
 void check_byteswap(T value, T expected) {

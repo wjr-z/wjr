@@ -202,9 +202,9 @@ WJR_INTRINSIC_INLINE void div_qr_s(uint64_t *dst, uint64_t *rem, const uint64_t 
     return _div_qr_s_impl(dst, rem, src, n, div, m);
 }
 
-WJR_INTRINSIC_CONSTEXPR20 uint64_t fallback_divexact_dbm1c(uint64_t *dst, const uint64_t *src,
-                                                           size_t n, uint64_t bd,
-                                                           uint64_t h) noexcept {
+WJR_INTRINSIC_CONSTEXPR uint64_t fallback_divexact_dbm1c(uint64_t *dst, const uint64_t *src,
+                                                         size_t n, uint64_t bd,
+                                                         uint64_t h) noexcept {
     uint64_t a = 0;
     uint64_t p0, p1, cf;
 
@@ -221,8 +221,8 @@ WJR_INTRINSIC_CONSTEXPR20 uint64_t fallback_divexact_dbm1c(uint64_t *dst, const 
     return h;
 }
 
-WJR_INTRINSIC_CONSTEXPR20 uint64_t divexact_dbm1c(uint64_t *dst, const uint64_t *src, size_t n,
-                                                  uint64_t bd, uint64_t h) noexcept {
+WJR_INTRINSIC_CONSTEXPR uint64_t divexact_dbm1c(uint64_t *dst, const uint64_t *src, size_t n,
+                                                uint64_t bd, uint64_t h) noexcept {
 #if WJR_HAS_BUILTIN(ASM_DIVEXACT_DBM1C)
     if (is_constant_evaluated()) {
         return fallback_divexact_dbm1c(dst, src, n, bd, h);
@@ -235,9 +235,8 @@ WJR_INTRINSIC_CONSTEXPR20 uint64_t divexact_dbm1c(uint64_t *dst, const uint64_t 
 }
 
 // reference : ftp://ftp.risc.uni-linz.ac.at/pub/techreports/1992/92-35.ps.gz
-WJR_INLINE_CONSTEXPR20
-void fallback_divexact_1_noshift(uint64_t *dst, const uint64_t *src, size_t n,
-                                 const divexact1_divider<uint64_t> &div) noexcept {
+inline constexpr void fallback_divexact_1_noshift(uint64_t *dst, const uint64_t *src, size_t n,
+                                                  const divexact1_divider<uint64_t> &div) noexcept {
     const uint64_t divisor = div.get_divisor();
     const uint64_t value = div.get_value();
 
@@ -264,9 +263,9 @@ void fallback_divexact_1_noshift(uint64_t *dst, const uint64_t *src, size_t n,
     dst[n] = r10;
 }
 
-WJR_INLINE_CONSTEXPR20 void fallback_divexact_1_shift(uint64_t *dst, const uint64_t *src, size_t n,
-                                                      const divexact1_divider<uint64_t> &div,
-                                                      uint64_t hicf = 0) noexcept {
+inline constexpr void fallback_divexact_1_shift(uint64_t *dst, const uint64_t *src, size_t n,
+                                                const divexact1_divider<uint64_t> &div,
+                                                uint64_t hicf = 0) noexcept {
     const uint64_t divisor = div.get_divisor();
     const uint64_t value = div.get_value();
     const auto shift = div.get_shift();
@@ -354,9 +353,9 @@ constexpr _divexact_get_struct _divexact_init() noexcept {
 }
 
 template <uint64_t c>
-WJR_INTRINSIC_CONSTEXPR20 void divexact_byc(uint64_t *dst, const uint64_t *src, size_t n,
-                                            integral_constant<uint64_t, c>,
-                                            WJR_MAYBE_UNUSED uint64_t cf) noexcept {
+WJR_INTRINSIC_CONSTEXPR void divexact_byc(uint64_t *dst, const uint64_t *src, size_t n,
+                                          integral_constant<uint64_t, c>,
+                                          WJR_MAYBE_UNUSED uint64_t cf) noexcept {
     // cost : divexact_dbm1c * 2 + shift * 1 <= divexact_1
     static_assert(c != 0);
     constexpr auto ss = _divexact_init<c>();
@@ -397,9 +396,8 @@ WJR_INTRINSIC_CONSTEXPR20 void divexact_byc(uint64_t *dst, const uint64_t *src, 
     }
 }
 
-WJR_INTRINSIC_CONSTEXPR20 void
-fallback_divexact_1(uint64_t *dst, const uint64_t *src, size_t n,
-                    const divexact1_divider<uint64_t> &div) noexcept {
+WJR_INTRINSIC_CONSTEXPR void fallback_divexact_1(uint64_t *dst, const uint64_t *src, size_t n,
+                                                 const divexact1_divider<uint64_t> &div) noexcept {
     if (div.get_shift() == 0) {
         return fallback_divexact_1_noshift(dst, src, n, div);
     }
@@ -407,8 +405,8 @@ fallback_divexact_1(uint64_t *dst, const uint64_t *src, size_t n,
     return fallback_divexact_1_shift(dst, src, n, div);
 }
 
-WJR_INTRINSIC_CONSTEXPR20 void divexact_1(uint64_t *dst, const uint64_t *src, size_t n,
-                                          const divexact1_divider<uint64_t> &div) noexcept {
+WJR_INTRINSIC_CONSTEXPR void divexact_1(uint64_t *dst, const uint64_t *src, size_t n,
+                                        const divexact1_divider<uint64_t> &div) noexcept {
     WJR_ASSERT_ASSUME(n >= 1);
 
     if (WJR_UNLIKELY(div.is_zero_or_single_bit())) {
@@ -420,8 +418,8 @@ WJR_INTRINSIC_CONSTEXPR20 void divexact_1(uint64_t *dst, const uint64_t *src, si
     return fallback_divexact_1(dst, src, n, div);
 }
 
-WJR_INTRINSIC_CONSTEXPR20 void divexact_1(uint64_t *dst, const uint64_t *src, size_t n,
-                                          uint64_t div) noexcept {
+WJR_INTRINSIC_CONSTEXPR void divexact_1(uint64_t *dst, const uint64_t *src, size_t n,
+                                        uint64_t div) noexcept {
     WJR_ASSERT_ASSUME(n >= 1);
     WJR_ASSERT_ASSUME(div != 0);
 
@@ -434,8 +432,9 @@ WJR_INTRINSIC_CONSTEXPR20 void divexact_1(uint64_t *dst, const uint64_t *src, si
     return fallback_divexact_1(dst, src, n, divexact1_divider<uint64_t>(div));
 }
 
-WJR_PURE WJR_INLINE_CONSTEXPR20 uint64_t mod_1_noshift(
-    const uint64_t *src, size_t n, const div2by1_divider_noshift<uint64_t> &div) noexcept {
+WJR_PURE inline constexpr uint64_t
+mod_1_noshift(const uint64_t *src, size_t n,
+              const div2by1_divider_noshift<uint64_t> &div) noexcept {
     WJR_ASSERT_ASSUME(n >= 1);
 
     const uint64_t divisor = div.get_divisor();
@@ -467,8 +466,8 @@ WJR_PURE WJR_INLINE_CONSTEXPR20 uint64_t mod_1_noshift(
     return hi;
 }
 
-WJR_PURE WJR_INLINE_CONSTEXPR20 uint64_t
-mod_1_shift(const uint64_t *src, size_t n, const div2by1_divider<uint64_t> &div) noexcept {
+WJR_PURE inline constexpr uint64_t mod_1_shift(const uint64_t *src, size_t n,
+                                               const div2by1_divider<uint64_t> &div) noexcept {
     WJR_ASSERT_ASSUME(n >= 1);
     WJR_ASSERT(div.get_shift() != 0);
 
@@ -508,7 +507,7 @@ mod_1_shift(const uint64_t *src, size_t n, const div2by1_divider<uint64_t> &div)
     return hi >> shift;
 }
 
-WJR_PURE WJR_INTRINSIC_CONSTEXPR20 uint64_t
+WJR_PURE WJR_INTRINSIC_CONSTEXPR uint64_t
 mod_1_impl(const uint64_t *src, size_t n, const div2by1_divider<uint64_t> &div) noexcept {
     if (div.get_shift() == 0) {
         return mod_1_noshift(src, n, div);
@@ -517,8 +516,8 @@ mod_1_impl(const uint64_t *src, size_t n, const div2by1_divider<uint64_t> &div) 
     return mod_1_shift(src, n, div);
 }
 
-WJR_INTRINSIC_CONSTEXPR20 uint64_t mod_1(const uint64_t *src, size_t n,
-                                         const div2by1_divider<uint64_t> &div) noexcept {
+WJR_INTRINSIC_CONSTEXPR uint64_t mod_1(const uint64_t *src, size_t n,
+                                       const div2by1_divider<uint64_t> &div) noexcept {
     WJR_ASSERT_ASSUME(n >= 1);
 
     if (WJR_UNLIKELY(div.is_zero_or_single_bit())) {
@@ -535,7 +534,7 @@ WJR_INTRINSIC_CONSTEXPR20 uint64_t mod_1(const uint64_t *src, size_t n,
     return mod_1_impl(src, n, div);
 }
 
-WJR_INTRINSIC_CONSTEXPR20 uint64_t mod_1(const uint64_t *src, size_t n, uint64_t div) noexcept {
+WJR_INTRINSIC_CONSTEXPR uint64_t mod_1(const uint64_t *src, size_t n, uint64_t div) noexcept {
     WJR_ASSERT_ASSUME(n >= 1);
     WJR_ASSERT_ASSUME(div != 0);
 

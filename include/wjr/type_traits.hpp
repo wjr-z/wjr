@@ -328,16 +328,10 @@ template <typename T>
 using add_restrict_t = typename add_restrict<T>::type;
 
 /**
- * @brief Return if is constant evaluated.
- *
- * @details Use macro WJR_IS_CONSTANT_EVALUATED(). \n
- * Use std::is_constant_evaluated() if C++ 20 is supported. \n
- * Otherwise, use __builtin_constant_evaluated() if
- * WJR_HAS_BUILTIN(__builtin_is_constant_evaluated). Otherwise, return false.
- *
+ * @brief Return whether evaluation is constant.
  */
 WJR_INTRINSIC_CONSTEXPR bool is_constant_evaluated() noexcept {
-    return WJR_IS_CONSTANT_EVALUATED();
+    return std::is_constant_evaluated();
 }
 
 template <typename T, typename U, typename = void>

@@ -1,6 +1,7 @@
 #ifndef WJR_MATH_DETAIL_BIT_CAST_HPP__
 #define WJR_MATH_DETAIL_BIT_CAST_HPP__
 
+#include <bit>
 #include <type_traits>
 
 #include <wjr/config/attribute.hpp>
@@ -9,10 +10,6 @@
 #include <wjr/config/has.hpp>
 #include <wjr/macros/requires.hpp>
 #include <wjr/memory/detail.hpp>
-
-#if defined(WJR_CPP_20)
-    #include <bit>
-#endif
 
 #if WJR_HAS_BUILTIN(__builtin_bit_cast) || WJR_HAS_MSVC(19, 27)
     #define WJR_HAS_BUILTIN_BIT_CAST WJR_HAS_DEF

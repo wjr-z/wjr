@@ -95,7 +95,7 @@ constexpr int popcount(T x) noexcept {
 #if WJR_HAS_BUILTIN(POPCOUNT)
 
 template <typename T>
-WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int builtin_popcount(T x) noexcept {
+WJR_CONST WJR_INTRINSIC_CONSTEXPR int builtin_popcount(T x) noexcept {
     if constexpr (std::numeric_limits<T>::digits > 64) {
         return builtin_popcount(static_cast<uint64_t>(x)) +
                builtin_popcount(static_cast<uint64_t>(x >> 64));
@@ -107,7 +107,7 @@ WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int builtin_popcount(T x) noexcept {
 #endif
 
 template <typename T>
-WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int popcount_impl(T x) noexcept {
+WJR_CONST WJR_INTRINSIC_CONSTEXPR int popcount_impl(T x) noexcept {
 #if WJR_HAS_BUILTIN(POPCOUNT)
     return builtin_popcount(x);
 #else
@@ -130,7 +130,7 @@ WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int popcount_impl(T x) noexcept {
  * @return int Number of set bits (0 to digits)
  */
 template <nonbool_unsigned_integral T>
-WJR_CONST WJR_INTRINSIC_CONSTEXPR20 int popcount(T x) noexcept {
+WJR_CONST WJR_INTRINSIC_CONSTEXPR int popcount(T x) noexcept {
     const int ret = popcount_impl(x);
     WJR_ASSUME(0 <= ret && ret <= std::numeric_limits<T>::digits);
     return ret;

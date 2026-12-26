@@ -29,8 +29,8 @@ concept constructible_from = std::is_constructible_v<T, Args...>;
 } // namespace lifetime_detail
 
 template <typename T, typename... Args>
-WJR_CONSTEXPR20 void
-construct_at(T *ptr, Args &&...args) noexcept(std::is_nothrow_constructible_v<T, Args...>) {
+constexpr void construct_at(T *ptr,
+                            Args &&...args) noexcept(std::is_nothrow_constructible_v<T, Args...>) {
     if constexpr (!std::is_array_v<T> &&
                   requires { std::construct_at(ptr, std::forward<Args>(args)...); }) {
         (void)std::construct_at(ptr, std::forward<Args>(args)...);
@@ -42,7 +42,7 @@ construct_at(T *ptr, Args &&...args) noexcept(std::is_nothrow_constructible_v<T,
 
 template <typename T>
 requires(!lifetime_detail::constructible_from<T, default_construct_t>)
-WJR_CONSTEXPR20 void
+constexpr void
 construct_at(T *ptr, default_construct_t) noexcept(std::is_nothrow_default_constructible_v<T>) {
     ::new (wjr::voidify(ptr)) T;
 }
@@ -62,7 +62,7 @@ inline constexpr bool nothrow_construct_using_allocator = [] {
 } // namespace lifetime_detail
 
 template <typename Iter, typename Alloc, typename... Args>
-WJR_CONSTEXPR20 void
+constexpr void
 uninitialized_construct_using_allocator(Iter iter, Alloc &alloc, Args &&...args) noexcept(
     lifetime_detail::nothrow_construct_using_allocator<Iter, Alloc, Args...>) {
     if constexpr (is_trivially_allocator_construct_v<Alloc, iterator_value_t<Iter>, Args...>) {
@@ -74,8 +74,8 @@ uninitialized_construct_using_allocator(Iter iter, Alloc &alloc, Args &&...args)
 }
 
 template <typename Iter, typename Alloc>
-WJR_CONSTEXPR20 void uninitialized_construct_using_allocator(Iter iter, Alloc &alloc,
-                                                             default_construct_t) noexcept([] {
+constexpr void uninitialized_construct_using_allocator(Iter iter, Alloc &alloc,
+                                                       default_construct_t) noexcept([] {
     if constexpr (is_trivially_allocator_construct_v<Alloc, iterator_value_t<Iter>>) {
         return noexcept(
             wjr::construct_at(wjr::to_address(std::declval<Iter &>()), default_construct));
@@ -134,7 +134,7 @@ constexpr auto _uninitialized_iter_base(Iter iter) {
 }
 
 template <typename InputItInit, typename InputItSe, typename OutputIt>
-WJR_CONSTEXPR20 OutputIt uninitialized_copy(InputItInit first, InputItSe last, OutputIt dest) {
+constexpr OutputIt uninitialized_copy(InputItInit first, InputItSe last, OutputIt dest) {
     auto _dest = wjr::_iter_base(dest);
     if constexpr (std::is_same_v<InputItInit, InputItSe> && is_input_iterator_v<InputItInit>) {
         auto _first = wjr::_iter_base(first);
@@ -152,8 +152,7 @@ WJR_CONSTEXPR20 OutputIt uninitialized_copy(InputItInit first, InputItSe last, O
 }
 
 template <typename InputItInit, typename InputItSe, typename OutputIt>
-WJR_CONSTEXPR20 OutputIt uninitialized_copy_restrict(InputItInit first, InputItSe last,
-                                                     OutputIt dest) {
+constexpr OutputIt uninitialized_copy_restrict(InputItInit first, InputItSe last, OutputIt dest) {
     if constexpr (!std::is_same_v<InputItInit, InputItSe>) {
         return wjr::_iter_wrap(dest, wjr::uninitialized_copy(std::move(first), std::move(last),
                                                              _add_restrict(wjr::_iter_base(dest))));
@@ -165,20 +164,20 @@ WJR_CONSTEXPR20 OutputIt uninitialized_copy_restrict(InputItInit first, InputItS
 }
 
 template <typename InputIt, typename Size, typename OutputIt>
-WJR_CONSTEXPR20 OutputIt uninitialized_copy_n(InputIt first, Size n, OutputIt dest) {
+constexpr OutputIt uninitialized_copy_n(InputIt first, Size n, OutputIt dest) {
     return wjr::_iter_wrap(
         dest, std::uninitialized_copy_n(wjr::_iter_base(first), n, wjr::_iter_base(dest)));
 }
 
 template <typename InputIt, typename Size, typename OutputIt>
-WJR_CONSTEXPR20 OutputIt uninitialized_copy_n_restrict(InputIt first, Size n, OutputIt dest) {
+constexpr OutputIt uninitialized_copy_n_restrict(InputIt first, Size n, OutputIt dest) {
     return wjr::_iter_wrap(dest, std::uninitialized_copy_n(_add_restrict(wjr::_iter_base(first)), n,
                                                            _add_restrict(wjr::_iter_base(dest))));
 }
 
 template <typename InputItInit, typename InputItSe, typename OutputIt, typename Alloc>
-WJR_CONSTEXPR20 OutputIt uninitialized_copy_using_allocator(InputItInit first, InputItSe last,
-                                                            OutputIt dest, Alloc &alloc) {
+constexpr OutputIt uninitialized_copy_using_allocator(InputItInit first, InputItSe last,
+                                                      OutputIt dest, Alloc &alloc) {
     if constexpr (is_trivially_allocator_construct_v<Alloc, iterator_value_t<OutputIt>,
                                                      iterator_reference_t<InputItInit>> &&
                   is_trivially_allocator_destroy_v<Alloc, iterator_value_t<OutputIt>>) {
@@ -196,9 +195,8 @@ WJR_CONSTEXPR20 OutputIt uninitialized_copy_using_allocator(InputItInit first, I
 }
 
 template <typename InputItInit, typename InputItSe, typename OutputIt, typename Alloc>
-WJR_CONSTEXPR20 OutputIt uninitialized_copy_restrict_using_allocator(InputItInit first,
-                                                                     InputItSe last, OutputIt dest,
-                                                                     Alloc &alloc) {
+constexpr OutputIt uninitialized_copy_restrict_using_allocator(InputItInit first, InputItSe last,
+                                                               OutputIt dest, Alloc &alloc) {
     if constexpr (!std::is_same_v<InputItInit, InputItSe>) {
         return wjr::_iter_wrap(
             dest, uninitialized_copy_using_allocator(std::move(first), std::move(last),
@@ -212,8 +210,8 @@ WJR_CONSTEXPR20 OutputIt uninitialized_copy_restrict_using_allocator(InputItInit
 }
 
 template <typename InputIt, typename Size, typename OutputIt, typename Alloc>
-WJR_CONSTEXPR20 OutputIt uninitialized_copy_n_using_allocator(InputIt first, Size n, OutputIt dest,
-                                                              Alloc &alloc) {
+constexpr OutputIt uninitialized_copy_n_using_allocator(InputIt first, Size n, OutputIt dest,
+                                                        Alloc &alloc) {
     if constexpr (is_trivially_allocator_construct_v<Alloc, iterator_value_t<OutputIt>,
                                                      iterator_reference_t<InputIt>> &&
                   is_trivially_allocator_destroy_v<Alloc, iterator_value_t<OutputIt>>) {
@@ -232,9 +230,8 @@ WJR_CONSTEXPR20 OutputIt uninitialized_copy_n_using_allocator(InputIt first, Siz
 }
 
 template <typename InputIt, typename Size, typename OutputIt, typename Alloc>
-WJR_CONSTEXPR20 OutputIt uninitialized_copy_n_restrict_using_allocator(InputIt first, Size n,
-                                                                       OutputIt dest,
-                                                                       Alloc &alloc) {
+constexpr OutputIt uninitialized_copy_n_restrict_using_allocator(InputIt first, Size n,
+                                                                 OutputIt dest, Alloc &alloc) {
     return wjr::_iter_wrap(
         dest, uninitialized_copy_n_using_allocator(_add_restrict(wjr::_iter_base(first)), n,
                                                    _add_restrict(wjr::_iter_base(dest)), alloc));
@@ -255,63 +252,60 @@ constexpr auto make_move_end(Sentinel last) {
 } // namespace lifetime_detail
 
 template <typename InputItInit, typename InputItSe, typename OutputIt>
-WJR_CONSTEXPR20 OutputIt uninitialized_move(InputItInit first, InputItSe last, OutputIt dest) {
+constexpr OutputIt uninitialized_move(InputItInit first, InputItSe last, OutputIt dest) {
     return wjr::uninitialized_copy(std::make_move_iterator(std::move(first)),
                                    lifetime_detail::make_move_end<InputItInit>(std::move(last)),
                                    dest);
 }
 
 template <typename InputItInit, typename InputItSe, typename OutputIt>
-WJR_CONSTEXPR20 OutputIt uninitialized_move_restrict(InputItInit first, InputItSe last,
-                                                     OutputIt dest) {
+constexpr OutputIt uninitialized_move_restrict(InputItInit first, InputItSe last, OutputIt dest) {
     return wjr::uninitialized_copy_restrict(
         std::make_move_iterator(std::move(first)),
         lifetime_detail::make_move_end<InputItInit>(std::move(last)), dest);
 }
 
 template <typename InputIt, typename Size, typename OutputIt>
-WJR_CONSTEXPR20 OutputIt uninitialized_move_n(InputIt first, Size n, OutputIt dest) {
+constexpr OutputIt uninitialized_move_n(InputIt first, Size n, OutputIt dest) {
     return wjr::uninitialized_copy_n(std::make_move_iterator(first), n, dest);
 }
 
 template <typename InputIt, typename Size, typename OutputIt>
-WJR_CONSTEXPR20 OutputIt uninitialized_move_n_restrict(InputIt first, Size n, OutputIt dest) {
+constexpr OutputIt uninitialized_move_n_restrict(InputIt first, Size n, OutputIt dest) {
     return uninitialized_copy_n_restrict(std::make_move_iterator(first), n, dest);
 }
 
 template <typename InputItInit, typename InputItSe, typename OutputIt, typename Alloc>
-WJR_CONSTEXPR20 OutputIt uninitialized_move_using_allocator(InputItInit first, InputItSe last,
-                                                            OutputIt dest, Alloc &alloc) {
+constexpr OutputIt uninitialized_move_using_allocator(InputItInit first, InputItSe last,
+                                                      OutputIt dest, Alloc &alloc) {
     return wjr::uninitialized_copy_using_allocator(
         std::make_move_iterator(std::move(first)),
         lifetime_detail::make_move_end<InputItInit>(std::move(last)), dest, alloc);
 }
 
 template <typename InputItInit, typename InputItSe, typename OutputIt, typename Alloc>
-WJR_CONSTEXPR20 OutputIt uninitialized_move_restrict_using_allocator(InputItInit first,
-                                                                     InputItSe last, OutputIt dest,
-                                                                     Alloc &alloc) {
+constexpr OutputIt uninitialized_move_restrict_using_allocator(InputItInit first, InputItSe last,
+                                                               OutputIt dest, Alloc &alloc) {
     return wjr::uninitialized_copy_restrict_using_allocator(
         std::make_move_iterator(std::move(first)),
         lifetime_detail::make_move_end<InputItInit>(std::move(last)), dest, alloc);
 }
 
 template <typename InputIt, typename Size, typename OutputIt, typename Alloc>
-WJR_CONSTEXPR20 OutputIt uninitialized_move_n_using_allocator(InputIt first, Size n, OutputIt dest,
-                                                              Alloc &alloc) {
+constexpr OutputIt uninitialized_move_n_using_allocator(InputIt first, Size n, OutputIt dest,
+                                                        Alloc &alloc) {
     return uninitialized_copy_n_using_allocator(std::make_move_iterator(first), n, dest, alloc);
 }
 
 template <typename InputIt, typename Size, typename OutputIt, typename Alloc>
-WJR_CONSTEXPR20 OutputIt uninitialized_move_n_restrict_using_allocator(InputIt first, Size n,
-                                                                       OutputIt dest,
-                                                                       Alloc &alloc) {
+constexpr OutputIt uninitialized_move_n_restrict_using_allocator(InputIt first, Size n,
+                                                                 OutputIt dest, Alloc &alloc) {
     return uninitialized_copy_n_restrict_using_allocator(std::make_move_iterator(first), n, dest,
                                                          alloc);
 }
 
 template <typename IterInit, typename IterSe>
-WJR_CONSTEXPR20 void uninitialized_default_construct(IterInit first, IterSe last) {
+constexpr void uninitialized_default_construct(IterInit first, IterSe last) {
     auto _first = _uninitialized_iter_base<IterSe>(std::move(first));
     auto _last = _uninitialized_iter_base<IterInit>(std::move(last));
     if constexpr (std::is_same_v<IterInit, IterSe>) {
@@ -327,8 +321,8 @@ WJR_CONSTEXPR20 void uninitialized_default_construct(IterInit first, IterSe last
 }
 
 template <typename IterInit, typename IterSe, typename Alloc>
-WJR_CONSTEXPR20 void uninitialized_default_construct_using_allocator(IterInit first, IterSe last,
-                                                                     Alloc &alloc) {
+constexpr void uninitialized_default_construct_using_allocator(IterInit first, IterSe last,
+                                                               Alloc &alloc) {
     using value_type = iterator_value_t<IterInit>;
     WJR_MAYBE_UNUSED auto _first = _uninitialized_iter_base<IterSe>(std::move(first));
     WJR_MAYBE_UNUSED auto _last = _uninitialized_iter_base<IterInit>(std::move(last));
@@ -346,8 +340,7 @@ WJR_CONSTEXPR20 void uninitialized_default_construct_using_allocator(IterInit fi
 }
 
 template <typename Iter, typename Size, typename Alloc>
-WJR_CONSTEXPR20 void uninitialized_default_construct_n_using_allocator(Iter first, Size n,
-                                                                       Alloc &alloc) {
+constexpr void uninitialized_default_construct_n_using_allocator(Iter first, Size n, Alloc &alloc) {
     using value_type = iterator_value_t<Iter>;
     auto _first = wjr::_iter_base(first);
     if constexpr (is_trivially_allocator_construct_v<Alloc, value_type> &&
@@ -364,7 +357,7 @@ WJR_CONSTEXPR20 void uninitialized_default_construct_n_using_allocator(Iter firs
 }
 
 template <typename IterInit, typename InitSe>
-WJR_CONSTEXPR20 void uninitialized_value_construct(IterInit first, InitSe last) {
+constexpr void uninitialized_value_construct(IterInit first, InitSe last) {
     auto _first = _uninitialized_iter_base<InitSe>(std::move(first));
     auto _last = _uninitialized_iter_base<IterInit>(std::move(last));
     if constexpr (std::is_same_v<IterInit, InitSe>) {
@@ -380,8 +373,8 @@ WJR_CONSTEXPR20 void uninitialized_value_construct(IterInit first, InitSe last) 
 }
 
 template <typename IterInit, typename InitSe, typename Alloc>
-WJR_CONSTEXPR20 void uninitialized_value_construct_using_allocator(IterInit first, InitSe last,
-                                                                   Alloc &alloc) {
+constexpr void uninitialized_value_construct_using_allocator(IterInit first, InitSe last,
+                                                             Alloc &alloc) {
     auto _first = _uninitialized_iter_base<InitSe>(std::move(first));
     auto _last = _uninitialized_iter_base<IterInit>(std::move(last));
     if constexpr (is_trivially_allocator_construct_v<Alloc, iterator_value_t<IterInit>> &&
@@ -398,8 +391,7 @@ WJR_CONSTEXPR20 void uninitialized_value_construct_using_allocator(IterInit firs
 }
 
 template <typename Iter, typename Size, typename Alloc>
-WJR_CONSTEXPR20 void uninitialized_value_construct_n_using_allocator(Iter first, Size n,
-                                                                     Alloc &alloc) {
+constexpr void uninitialized_value_construct_n_using_allocator(Iter first, Size n, Alloc &alloc) {
     auto _first = wjr::_iter_base(first);
     if constexpr (is_trivially_allocator_construct_v<Alloc, iterator_value_t<Iter>> &&
                   is_trivially_allocator_destroy_v<Alloc, iterator_value_t<Iter>>) {
@@ -415,7 +407,7 @@ WJR_CONSTEXPR20 void uninitialized_value_construct_n_using_allocator(Iter first,
 }
 
 template <typename IterInit, typename InitSe, typename T>
-WJR_CONSTEXPR20 void uninitialized_fill(IterInit first, InitSe last, const T &value) {
+constexpr void uninitialized_fill(IterInit first, InitSe last, const T &value) {
     auto _first = _uninitialized_iter_base<InitSe>(std::move(first));
     auto _last = _uninitialized_iter_base<IterInit>(std::move(last));
     if constexpr (std::is_same_v<IterInit, InitSe>) {
@@ -437,8 +429,8 @@ WJR_CONSTEXPR20 void uninitialized_fill(IterInit first, InitSe last, const T &va
  * elements. Use `value_construct_t` to value construct the elements.
  */
 template <typename IterInit, typename InitSe, typename Alloc, typename T>
-WJR_CONSTEXPR20 void uninitialized_fill_using_allocator(IterInit first, InitSe last, Alloc &alloc,
-                                                        const T &value) {
+constexpr void uninitialized_fill_using_allocator(IterInit first, InitSe last, Alloc &alloc,
+                                                  const T &value) {
     if constexpr (std::is_same_v<T, default_construct_t>) {
         uninitialized_default_construct_using_allocator(first, last, alloc);
     } else if constexpr (std::is_same_v<T, value_construct_t>) {
@@ -468,8 +460,8 @@ WJR_CONSTEXPR20 void uninitialized_fill_using_allocator(IterInit first, InitSe l
  * elements. Use `value_construct_t` to value construct the elements.
  */
 template <typename Iter, typename Size, typename Alloc, typename T>
-WJR_CONSTEXPR20 void uninitialized_fill_n_using_allocator(Iter first, Size n, Alloc &alloc,
-                                                          const T &value) {
+constexpr void uninitialized_fill_n_using_allocator(Iter first, Size n, Alloc &alloc,
+                                                    const T &value) {
     if constexpr (std::is_same_v<T, default_construct_t>) {
         uninitialized_default_construct_n_using_allocator(first, n, alloc);
     } else if constexpr (std::is_same_v<T, value_construct_t>) {
@@ -492,7 +484,7 @@ WJR_CONSTEXPR20 void uninitialized_fill_n_using_allocator(Iter first, Size n, Al
 }
 
 template <typename Iter, typename Alloc>
-WJR_CONSTEXPR20 void destroy_at_using_allocator(Iter iter, Alloc &alloc) noexcept([] {
+constexpr void destroy_at_using_allocator(Iter iter, Alloc &alloc) noexcept([] {
     using pointer = decltype(wjr::to_address(std::declval<Iter &>()));
     if constexpr (is_trivially_allocator_destroy_v<Alloc, iterator_value_t<Iter>>) {
         return std::is_nothrow_destructible_v<std::remove_pointer_t<pointer>>;
@@ -509,7 +501,7 @@ WJR_CONSTEXPR20 void destroy_at_using_allocator(Iter iter, Alloc &alloc) noexcep
 }
 
 template <typename IterInit, typename InitSe>
-WJR_CONSTEXPR20 void destroy(IterInit first, InitSe last) {
+constexpr void destroy(IterInit first, InitSe last) {
     auto _first = _uninitialized_iter_base<InitSe>(std::move(first));
     auto _last = _uninitialized_iter_base<IterInit>(std::move(last));
     if constexpr (std::is_same_v<IterInit, InitSe>) {
@@ -522,7 +514,7 @@ WJR_CONSTEXPR20 void destroy(IterInit first, InitSe last) {
 }
 
 template <typename IterInit, typename InitSe, typename Alloc>
-WJR_CONSTEXPR20 void destroy_using_allocator(IterInit first, InitSe last, Alloc &alloc) {
+constexpr void destroy_using_allocator(IterInit first, InitSe last, Alloc &alloc) {
     auto _first = _uninitialized_iter_base<InitSe>(std::move(first));
     auto _last = _uninitialized_iter_base<IterInit>(std::move(last));
     if constexpr (is_trivially_allocator_destroy_v<Alloc, iterator_value_t<IterInit>>) {
@@ -535,7 +527,7 @@ WJR_CONSTEXPR20 void destroy_using_allocator(IterInit first, InitSe last, Alloc 
 }
 
 template <typename Iter, typename Size, typename Alloc>
-WJR_CONSTEXPR20 void destroy_n_using_allocator(Iter first, Size n, Alloc &alloc) {
+constexpr void destroy_n_using_allocator(Iter first, Size n, Alloc &alloc) {
     auto _first = wjr::_iter_base(first);
     if constexpr (is_trivially_allocator_destroy_v<Alloc, iterator_value_t<Iter>>) {
         std::destroy_n(_first, n);
@@ -790,28 +782,28 @@ public:
 
     template <typename U = T>
     requires(std::is_copy_constructible_v<U>)
-    WJR_CONSTEXPR20 void _copy_construct(const _uninitialized_control_base &other) noexcept(
+    constexpr void _copy_construct(const _uninitialized_control_base &other) noexcept(
         std::is_nothrow_copy_constructible_v<T>) {
         wjr::construct_at(std::addressof(this->m_value), other.m_value);
     }
 
     template <typename U = T>
     requires(std::is_move_constructible_v<U>)
-    WJR_CONSTEXPR20 void _move_construct(_uninitialized_control_base &&other) noexcept(
+    constexpr void _move_construct(_uninitialized_control_base &&other) noexcept(
         std::is_nothrow_move_constructible_v<T>) {
         wjr::construct_at(std::addressof(this->m_value), std::move(other.m_value));
     }
 
     template <typename U = T>
     requires(std::is_copy_assignable_v<U>)
-    WJR_CONSTEXPR20 void _copy_assign(const _uninitialized_control_base &other) noexcept(
+    constexpr void _copy_assign(const _uninitialized_control_base &other) noexcept(
         std::is_nothrow_copy_assignable_v<T>) {
         this->m_value = other.m_value;
     }
 
     template <typename U = T>
     requires(std::is_move_assignable_v<U>)
-    WJR_CONSTEXPR20 void _move_assign(_uninitialized_control_base &&other) noexcept(
+    constexpr void _move_assign(_uninitialized_control_base &&other) noexcept(
         std::is_nothrow_move_assignable_v<T>) {
         this->m_value = std::move(other.m_value);
     }

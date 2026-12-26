@@ -4,55 +4,11 @@
 #include <wjr/config/has.hpp>
 #include <wjr/config/platform.hpp>
 
-#if WJR_HAS_CPP_ATTRIBUTE(fallthrough)
-    #define WJR_FALLTHROUGH [[fallthrough]]
-#elif WJR_HAS_ATTRIBUTE(fallthrough)
-    #define WJR_FALLTHROUGH __attribute__((fallthrough))
-#elif defined(_MSC_VER) && defined(__fallthrough)
-    #define WJR_FALLTHROUGH __fallthrough
-#else
-    #define WJR_FALLTHROUGH
-#endif
-
-#if WJR_HAS_CPP_ATTRIBUTE(noreturn)
-    #define WJR_NORETURN [[noreturn]]
-#elif WJR_HAS_ATTRIBUTE(noreturn)
-    #define WJR_NORETURN __attribute__((noreturn))
-#elif defined(_MSC_VER)
-    #define WJR_NORETURN __declspec(noreturn)
-#else
-    #define WJR_NORETURN
-#endif
-
-#if WJR_HAS_CPP_ATTRIBUTE(nodiscard)
-    #define WJR_NODISCARD [[nodiscard]]
-#elif WJR_HAS_ATTRIBUTE(nodiscard)
-    #define WJR_NODISCARD __attribute__((nodiscard))
-#elif defined(_MSC_VER)
-    #define WJR_NODISCARD _Check_return_
-#else
-    #define WJR_NODISCARD
-#endif
-
-#if WJR_HAS_CPP_ATTRIBUTE(deprecated)
-    #define WJR_DEPRECATED [[deprecated]]
-#elif WJR_HAS_ATTRIBUTE(deprecated)
-    #define WJR_DEPRECATED __attribute__((deprecated))
-#elif defined(_MSC_VER)
-    #define WJR_DEPRECATED __declspec(deprecated)
-#else
-    #define WJR_DEPRECATED
-#endif
-
-#if WJR_HAS_CPP_ATTRIBUTE(maybe_unused)
-    #define WJR_MAYBE_UNUSED [[maybe_unused]]
-#elif WJR_HAS_ATTRIBUTE(maybe_unused)
-    #define WJR_MAYBE_UNUSED __attribute__((maybe_unused))
-#elif defined(_MSC_VER)
-    #define WJR_MAYBE_UNUSED
-#else
-    #define WJR_MAYBE_UNUSED
-#endif
+#define WJR_FALLTHROUGH [[fallthrough]]
+#define WJR_NORETURN [[noreturn]]
+#define WJR_NODISCARD [[nodiscard]]
+#define WJR_DEPRECATED [[deprecated]]
+#define WJR_MAYBE_UNUSED [[maybe_unused]]
 
 #if WJR_HAS_CPP_ATTRIBUTE(likely)
     #define WJR_CPP_LIKELY [[likely]]
@@ -200,14 +156,7 @@
     #define WJR_VERY_UNLIKELY(exp, probability) WJR_UNLIKELY(exp)
 #endif
 
-#if defined(__cpp_lib_is_constant_evaluated)
-    #define WJR_IS_CONSTANT_EVALUATED() std::is_constant_evaluated()
-#elif WJR_HAS_BUILTIN(__builtin_is_constant_evaluated)
-    #define WJR_IS_CONSTANT_EVALUATED() __builtin_is_constant_evaluated()
-#else
-    #define WJR_IS_CONSTANT_EVALUATED() false
-    #undef WJR_HAS_FEATURE_IS_CONSTANT_EVALUATED
-#endif
+#define WJR_IS_CONSTANT_EVALUATED() std::is_constant_evaluated()
 
 /**
  * @details For Clang version 14.0.0-, __builtin_constant_p have some
@@ -298,17 +247,13 @@
 
 #define WJR_INLINE inline
 
-#if defined(WJR_CPP_20)
-    #define WJR_CONSTEXPR20 constexpr
-#else
-    #define WJR_CONSTEXPR20
-#endif
-
 #define WJR_INTRINSIC_CONSTEXPR WJR_INTRINSIC_INLINE constexpr
-#define WJR_INTRINSIC_CONSTEXPR20 WJR_INTRINSIC_INLINE WJR_CONSTEXPR20
-
 #define WJR_INLINE_CONSTEXPR inline constexpr
-#define WJR_INLINE_CONSTEXPR20 inline WJR_CONSTEXPR20
+
+// Compatibility aliases for downstream headers.
+#define WJR_CONSTEXPR20 constexpr
+#define WJR_INTRINSIC_CONSTEXPR20 WJR_INTRINSIC_CONSTEXPR
+#define WJR_INLINE_CONSTEXPR20 WJR_INLINE_CONSTEXPR
 
 #if defined(__cpp_consteval)
     #define WJR_CONSTEVAL consteval
