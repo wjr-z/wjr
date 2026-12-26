@@ -38,6 +38,32 @@ TEST(shift, array_left_and_right) {
     EXPECT_EQ(copied_right[1], source[1]);
 }
 
+TEST(shift, overlapping_vector_boundaries) {
+    constexpr uint64_t fill = 0x89abcdef01234567ull;
+    std::array<uint64_t, 37> input{};
+    for (size_t i = 0; i < input.size(); ++i) {
+        input[i] = (i + 1) * 0x9e3779b97f4a7c15ull;
+    }
+
+    // One boundary word precedes the SIMD body. Exercise both sides of its
+    // four-word vectors and sixteen-word unrolled groups.
+    for (size_t n : {8, 9, 10, 16, 17, 18, 32, 33, 34}) {
+        for (unsigned int c : {1u, 31u, 32u, 63u}) {
+            auto expected = input;
+            auto actual = input;
+            const auto left = fallback_lshift_n(expected.data() + 1, expected.data(), n, c, fill);
+            EXPECT_EQ(lshift_n(actual.data() + 1, actual.data(), n, c, fill), left);
+            EXPECT_EQ(actual, expected);
+
+            expected = input;
+            actual = input;
+            const auto right = fallback_rshift_n(expected.data(), expected.data() + 1, n, c, fill);
+            EXPECT_EQ(rshift_n(actual.data(), actual.data() + 1, n, c, fill), right);
+            EXPECT_EQ(actual, expected);
+        }
+    }
+}
+
 TEST(shift, complemented_array_shifts) {
     constexpr uint32_t source[] = {0x01234567u, 0x89abcdefu};
 
