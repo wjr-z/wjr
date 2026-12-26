@@ -519,9 +519,11 @@ void toom22_mul_s(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, co
         cf += addc_n(p1, p1, wp, l * 2);
     }
 
-    cf2 = addc_1(p2, p2, l, cf2);
+    // A middle-product borrow can leave cf at -1 modulo 2^64. Cancel it
+    // with the carry from p2 before propagating into p3.
+    cf += addc_1(p2, p2, l, cf2);
     if (WJR_LIKELY(rn + rm != l)) {
-        cf = addc_1(p3, p3, rn + rm - l, cf, cf2);
+        cf = addc_1(p3, p3, rn + rm - l, cf);
     }
     WJR_ASSERT(cf == 0);
 }
@@ -567,9 +569,11 @@ void toom2_sqr(uint64_t *WJR_RESTRICT dst, const uint64_t *src, size_t n, uint64
 
     cf -= subc_n(p1, p1, wp, l * 2);
 
-    cf2 = addc_1(p2, p2, l, cf2);
+    // A middle-product borrow can leave cf at -1 modulo 2^64. Cancel it
+    // with the carry from p2 before propagating into p3.
+    cf += addc_1(p2, p2, l, cf2);
     if (WJR_LIKELY(rn * 2 != l)) {
-        cf = addc_1(p3, p3, rn * 2 - l, cf, cf2);
+        cf = addc_1(p3, p3, rn * 2 - l, cf);
     }
     WJR_ASSERT(cf == 0);
 }

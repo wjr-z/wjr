@@ -9,6 +9,34 @@ namespace {
 
 using namespace wjr;
 
+TEST(biginteger, toom2_carry_cancellation) {
+    for (size_t n : {4, 5, 22, 33, 34, 35, 44, 67, 68, 83, 88, 92, 123}) {
+        const size_t l = (n + 1) / 2;
+        for (bool nested : {false, true}) {
+            if (nested && n < 8) {
+                continue;
+            }
+            SCOPED_TRACE(testing::Message() << n << " nested=" << nested);
+            // With B = 2^(64*half), (B-2)^2 = 4 + (B-4)*B. The low
+            // addition carries and the middle subtraction borrows.
+            const size_t half = nested ? (l + 1) / 2 : l;
+            std::vector<uint64_t> x(n), actual(2 * n), expected(2 * n), scratch(4 * n);
+            std::fill_n(x.begin(), half, UINT64_MAX);
+            --x[0];
+            if (nested) {
+                // Equal leading limbs cancel in the difference of the two halves.
+                x[n - 1] = x[n - l - 1] = uint64_t{1} << 63;
+            }
+            const auto y = x;
+            basecase_mul_s(expected.data(), x.data(), n, y.data(), n);
+            toom22_mul_s(actual.data(), x.data(), n, y.data(), n, scratch.data());
+            ASSERT_EQ(actual, expected);
+            toom2_sqr(actual.data(), x.data(), n, scratch.data());
+            ASSERT_EQ(actual, expected);
+        }
+    }
+}
+
 TEST(biginteger, toom5_scratch_boundary) {
     std::mt19937_64 rng(3199);
     constexpr uint64_t guard = 0x45a93cf228fd10beULL;
