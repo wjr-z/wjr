@@ -1,0 +1,32 @@
+name: Temporary R08 shift comparison
+on:
+  push:
+    branches: [experiment/r08-shift-windows]
+permissions:
+  contents: read
+jobs:
+  shifts:
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [g++-14, clang++-18]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - working-directory: experiment
+        run: |
+          lscpu > cpu.txt
+          for arch in native x86-64; do
+            python3 build.py .. ${{ matrix.cc }} "$arch" "$arch" prefix windows
+            CHECK=1 python3 build.py .. ${{ matrix.cc }} "check-$arch" "$arch" prefix windows
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shift-${{ matrix.cc }}
+          retention-days: 7
+          path: |
+            experiment/native/*.csv
+            experiment/x86-64/*.csv
+            experiment/cpu.txt

@@ -1,0 +1,102 @@
+--- a/src/arch/x86/math/shift.cpp
++++ b/src/arch/x86/math/shift.cpp
+@@ -152,35 +152,29 @@
+ 
+     const auto y = simd_shift<simd>::template get_shift<is_constant>(cl);
+     const auto z = simd_shift<simd>::template get_shift<is_constant>(tcl);
+-    typename simd::int_type x0 = simd_cast<T, typename simd::int_tag_type>(src[-1]);
++    // Read both adjacent windows before storing. Advance in the overlap-safe direction.
++    const auto step = [&]() {
++        src -= type_width;
++        dst -= type_width;
++        const auto x = simd::loadu(src);
++        const auto adjacent = simd::loadu(src - 1);
++        simd::storeu(dst, simd::Or(simd_shift<simd>::sll(x, y), simd_shift<simd>::srl(adjacent, z)));
++    };
+ 
+     if (n & type_width) {
+-        const auto x1 = simd::loadu(src - (type_width + 1));
+-        WJR_REGISTER_LSHIFT_N_IMPL(0, x0, x1);
+-        simd::storeu(dst - type_width, x0);
+-        x0 = x1;
+-
+-        dst -= type_width;
+-        src -= type_width;
+-    }
+-
++        step();
++    }
+     if (n & (type_width * 2)) {
+-        auto x1 = simd::loadu(src - (type_width + 1));
+-        const auto x2 = simd::loadu(src - (type_width + 1) - (type_width));
+-        WJR_REGISTER_LSHIFT_N_IMPL(0, x0, x1);
+-        WJR_REGISTER_LSHIFT_N_IMPL(type_width, x1, x2);
+-        simd::storeu(dst - type_width, x0);
+-        simd::storeu(dst - type_width * 2, x1);
+-        x0 = x2;
+-
+-        dst -= type_width * 2;
+-        src -= type_width * 2;
++        step();
++        step();
+     }
+ 
+     size_t idx = n / (type_width * 4);
+     if (WJR_UNLIKELY(idx == 0)) {
+         return;
+     }
++
++    typename simd::int_type x0 = simd_cast<T, typename simd::int_tag_type>(src[-1]);
+ 
+     // todo : unroll
+     do {
+@@ -255,35 +249,29 @@
+ 
+     const auto y = simd_shift<simd>::template get_shift<is_constant>(cl);
+     const auto z = simd_shift<simd>::template get_shift<is_constant>(tcl);
+-    typename simd::int_type x0 = broadcast<T, typename simd::int_tag_type>(src[0]);
++    // Read both adjacent windows before storing. Advance in the overlap-safe direction.
++    const auto step = [&]() {
++        const auto x = simd::loadu(src);
++        const auto adjacent = simd::loadu(src + 1);
++        simd::storeu(dst, simd::Or(simd_shift<simd>::srl(x, y), simd_shift<simd>::sll(adjacent, z)));
++        src += type_width;
++        dst += type_width;
++    };
+ 
+     if (n & type_width) {
+-        const auto x1 = simd::loadu(src + 1);
+-        WJR_REGISTER_RSHIFT_N_IMPL(0, x0, x1);
+-        simd::storeu(dst, x0);
+-        x0 = x1;
+-
+-        dst += type_width;
+-        src += type_width;
+-    }
+-
++        step();
++    }
+     if (n & (type_width * 2)) {
+-        auto x1 = simd::loadu(src + 1);
+-        const auto x2 = simd::loadu(src + 1 + type_width);
+-        WJR_REGISTER_RSHIFT_N_IMPL(0, x0, x1);
+-        WJR_REGISTER_RSHIFT_N_IMPL(type_width, x1, x2);
+-        simd::storeu(dst, x0);
+-        simd::storeu(dst + type_width, x1);
+-        x0 = x2;
+-
+-        dst += type_width * 2;
+-        src += type_width * 2;
++        step();
++        step();
+     }
+ 
+     size_t idx = n / (type_width * 4);
+     if (WJR_UNLIKELY(idx == 0)) {
+         return;
+     }
++
++    typename simd::int_type x0 = broadcast<T, typename simd::int_tag_type>(src[0]);
+ 
+     // todo : unroll
+     do {
