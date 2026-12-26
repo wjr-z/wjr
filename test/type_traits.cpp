@@ -150,6 +150,21 @@ static_assert(!has_to_underlying<std::string>::value);
 
 } // namespace
 
+namespace {
+struct explicit_default {
+    explicit explicit_default() = default;
+};
+struct adl_only {
+    adl_only(adl_only &&) = delete;
+    friend void swap(adl_only &, adl_only &) noexcept {}
+};
+static_assert(!wjr::is_default_convertible_v<explicit_default>);
+static_assert(!wjr::is_default_convertible_v<void>);
+static_assert(std::is_swappable_v<adl_only>);
+static_assert(!wjr::is_swappable_v<adl_only>);
+static_assert(wjr::is_swappable_v<int>);
+} // namespace
+
 TEST(type_traits, runtime_conversions) {
     EXPECT_EQ(static_cast<uint64_t>(in_place_max), UINT64_MAX);
     EXPECT_EQ(static_cast<int64_t>(in_place_min), INT64_MIN);

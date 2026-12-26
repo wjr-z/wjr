@@ -185,7 +185,9 @@ struct get_relocate_mode<std::basic_string<Char, Traits, Alloc>> {
     static constexpr relocate_t value = relocate_t::maybe_trivial;
 };
 
-template <unsigned int Length, WJR_REQUIRES(Length <= 8)>
+// Keep the historical second template argument for explicit callers.
+template <unsigned int Length, int = 0>
+requires(Length <= 8)
 WJR_PURE WJR_INTRINSIC_INLINE bool
 constant_length_strncaseequal(const char *a, const char *b,
                               integral_constant<unsigned int, Length>) {

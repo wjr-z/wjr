@@ -48,6 +48,16 @@ static_assert(tp_find_if_v<pack<one, three>, match> == static_cast<size_t>(-1));
 template <typename T, typename U>
 struct less : std::integral_constant<int, (T::value < U::value)> {};
 using other = tp_list<two, three>;
+// Predicates historically accepted integral constants, not just bool.
+template <typename L, typename R>
+struct int_less : std::integral_constant<int, (L::value < R::value)> {};
+static_assert(
+    std::is_same_v<tp_merge_t<pack<two>, pack<one, three>, int_less>, tp_list<one, two, three>>);
+static_assert(
+    std::is_same_v<tp_exclude_t<pack<one, three>, pack<two, three>, int_less>, pack<one>>);
+static_assert(std::is_same_v<tp_merge_t<pack<>, pack<two>>, tp_list<two>>);
+static_assert(std::is_same_v<tp_exclude_t<pack<two>, pack<>>, pack<two>>);
+
 static_assert(std::is_same_v<tp_merge_t<seq, other, less>, tp_list<one, two, two, three>>);
 static_assert(std::is_same_v<tp_merge_t<pack<>, tp_list<>>, tp_list<>>);
 static_assert(std::is_same_v<tp_exclude_t<seq, other, less>, pack<one>>);
