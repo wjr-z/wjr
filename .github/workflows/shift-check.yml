@@ -1,4 +1,4 @@
-name: Temporary R08 alignment dispatch
+name: Temporary R08 streaming writes
 on:
   push:
     branches: [experiment/r08-shift-windows]
@@ -17,16 +17,13 @@ jobs:
       - working-directory: experiment
         run: |
           lscpu > cpu.txt
-          for arch in native x86-64; do
-            python3 build.py .. ${{ matrix.cc }} "$arch" "$arch" combo
-            CHECK=1 python3 build.py .. ${{ matrix.cc }} "check-$arch" "$arch" combo
-          done
+          python3 stream.py .. ${{ matrix.cc }} out native nt > report.csv
+          grep "Model name" cpu.txt
+          python3 tab.py report.csv
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: shift-${{ matrix.cc }}
+          name: stream-${{ matrix.cc }}
           retention-days: 7
           path: |
-            experiment/native/*.csv
-            experiment/x86-64/*.csv
+            experiment/report.csv
             experiment/cpu.txt

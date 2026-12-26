@@ -1,0 +1,24 @@
+--- a/src/arch/x86/math/shift.cpp
++++ b/src/arch/x86/math/shift.cpp
+@@ -295,10 +295,10 @@
+         WJR_REGISTER_RSHIFT_N_IMPL(type_width, x1, x2);
+         WJR_REGISTER_RSHIFT_N_IMPL(type_width * 2, x2, x3);
+         WJR_REGISTER_RSHIFT_N_IMPL(type_width * 3, x3, x4);
+-        simd::storeu(dst, x0);
+-        simd::storeu(dst + type_width, x1);
+-        simd::storeu(dst + type_width * 2, x2);
+-        simd::storeu(dst + type_width * 3, x3);
++        _mm256_stream_si256(reinterpret_cast<__m256i *>(dst), x0);
++        _mm256_stream_si256(reinterpret_cast<__m256i *>(dst + type_width), x1);
++        _mm256_stream_si256(reinterpret_cast<__m256i *>(dst + type_width * 2), x2);
++        _mm256_stream_si256(reinterpret_cast<__m256i *>(dst + type_width * 3), x3);
+         x0 = x4;
+ 
+         dst += type_width * 4;
+@@ -306,6 +306,7 @@
+         --idx;
+     } while (WJR_LIKELY(idx != 0));
+ 
++    _mm_sfence();
+     #undef WJR_REGISTER_RSHIFT_N_IMPL
+ }
