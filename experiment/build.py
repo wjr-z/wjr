@@ -28,4 +28,4 @@ if True:
  for i,arr in enumerate([objs] if san else [objs,objs[::-1]]):
   exe=folder/('ab'+str(i)+'.exe')
   sp.check_call(opts+defs+['bench.cpp']+sum(arr,[])+['-o',str(exe)])
-  with (folder/('ab'+str(i)+'.csv')).open('w') as f:sp.check_call([str(exe),'0' if san else '17'],stdout=f)
+  with (folder/('ab'+str(i)+'.csv')).open('w') as f:sp.check_call([str(exe),'0' if san else '13'],stdout=f)

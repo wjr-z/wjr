@@ -1,0 +1,98 @@
+--- a/src/arch/x86/math/shift.cpp
++++ b/src/arch/x86/math/shift.cpp
+@@ -104,6 +104,67 @@
+         return _mm256_permute4x64_epi64(_mm256_blend_epi32(hi, lo, 0b1100'0000), 0b10'01'00'11);
+     }
+ };
++
++// Enter only for complete four-vector groups with the same nonzero
++// misalignment. Peeling the destination also aligns the primary load.
++WJR_INTRINSIC_INLINE bool use_aligned_windows(const void *dst, const void *src,
++                                              size_t groups) noexcept {
++    constexpr size_t mask = sizeof(__m256i) - 1;
++    const auto d = reinterpret_cast<uintptr_t>(dst) & mask;
++    const auto s = reinterpret_cast<uintptr_t>(src) & mask;
++    return groups >= 16 && d != 0 && s == d;
++}
++
++template <bool left, bool is_constant, typename T>
++WJR_NOINLINE void aligned_windows(T *dst, const T *src, size_t n, unsigned int cl) noexcept {
++    constexpr size_t width = sizeof(__m256i) / sizeof(T);
++    const auto word = reinterpret_cast<uintptr_t>(dst) / sizeof(T);
++    const size_t head = (left ? word : -word) & (width - 1);
++    WJR_ASSUME(head != 0);
++    const auto one = [&] {
++        if constexpr (left) {
++            dst[-1] = shld(src[-1], src[-2], cl);
++            --src;
++            --dst;
++        } else {
++            dst[0] = shrd(src[0], src[1], cl);
++            ++src;
++            ++dst;
++        }
++    };
++    for (size_t i = 0; i < head; ++i)
++        one();
++    const auto y = simd_shift<avx>::get_shift<is_constant>(cl);
++    const auto z = simd_shift<avx>::get_shift<is_constant>(64 - cl);
++    const auto step = [&] {
++        if constexpr (left) {
++            src -= width;
++            dst -= width;
++        }
++        const auto x = avx::loadu(src);
++        if constexpr (left) {
++            const auto next = avx::loadu(src - 1);
++            avx::storeu(dst, avx::Or(simd_shift<avx>::sll(x, y), simd_shift<avx>::srl(next, z)));
++        } else {
++            const auto next = avx::loadu(src + 1);
++            avx::storeu(dst, avx::Or(simd_shift<avx>::srl(x, y), simd_shift<avx>::sll(next, z)));
++            src += width;
++            dst += width;
++        }
++    };
++    // The two scalar edges total exactly one vector.
++    step();
++    step();
++    step();
++    for (size_t groups = n / (4 * width); groups > 1; --groups) {
++        step();
++        step();
++        step();
++        step();
++    }
++    for (size_t i = head; i < width; ++i)
++        one();
++}
+ 
+     #endif
+ 
+@@ -182,7 +243,12 @@
+         return;
+     }
+ 
+-    // todo : unroll
++    #if WJR_HAS_SIMD(AVX2)
++    if (WJR_UNLIKELY(use_aligned_windows(dst, src, idx))) {
++        return aligned_windows<true, is_constant>(dst, src, idx * (type_width * 4), cl);
++    }
++    #endif
++
+     do {
+         auto x1 = simd::loadu(src - (type_width + 1));
+         auto x2 = simd::loadu(src - (type_width + 1) - (type_width));
+@@ -285,7 +351,12 @@
+         return;
+     }
+ 
+-    // todo : unroll
++    #if WJR_HAS_SIMD(AVX2)
++    if (WJR_UNLIKELY(use_aligned_windows(dst, src, idx))) {
++        return aligned_windows<false, is_constant>(dst, src, idx * (type_width * 4), cl);
++    }
++    #endif
++
+     do {
+         auto x1 = simd::loadu(src + 1);
+         auto x2 = simd::loadu(src + 1 + (type_width));

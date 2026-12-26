@@ -1,4 +1,4 @@
-name: Temporary R08 shift comparison
+name: Temporary R08 alignment dispatch
 on:
   push:
     branches: [experiment/r08-shift-windows]
@@ -18,8 +18,8 @@ jobs:
         run: |
           lscpu > cpu.txt
           for arch in native x86-64; do
-            python3 build.py .. ${{ matrix.cc }} "$arch" "$arch" prefix windows
-            CHECK=1 python3 build.py .. ${{ matrix.cc }} "check-$arch" "$arch" prefix windows
+            python3 build.py .. ${{ matrix.cc }} "$arch" "$arch" combo
+            CHECK=1 python3 build.py .. ${{ matrix.cc }} "check-$arch" "$arch" combo
           done
       - uses: actions/upload-artifact@v4
         if: always()
