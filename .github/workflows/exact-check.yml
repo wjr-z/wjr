@@ -1,4 +1,4 @@
-name: R10 complete multiplication
+name: R11 Toom2 reconstruction
 on:
   push:
     branches: [experiment/r10-exact-fusion]
@@ -22,13 +22,14 @@ jobs:
           git clone -q --depth 1 -b v0.10.1 https://github.com/google/cpu_features.git cpu
           cmake -S cpu -B cpubuild -G Ninja -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
           cmake --build cpubuild --target cpu_features
-          python3 product.py ${{ matrix.cc }} out
-          objdump -d -M intel out/core_handtoom.obj > hand.asm
-          objdump -d -M intel out/core_automatictoom.obj > automatic.asm
+          grep -w adx /proc/cpuinfo > /dev/null
+          python3 wide.py ${{ matrix.cc }} out
+          objdump -d -M intel out/core_handmul.obj > hand.asm
+          objdump -d -M intel out/core_automaticmul.obj > automatic.asm
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: product-${{ matrix.cc }}
+          name: leaf-${{ matrix.cc }}
           retention-days: 7
           path: |
             experiment/out/*.csv
