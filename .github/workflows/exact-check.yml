@@ -1,4 +1,4 @@
-name: R11 Toom2 reconstruction
+name: R12 through R15 recursive comparison
 on:
   push:
     branches: [experiment/r10-exact-fusion]
@@ -23,13 +23,14 @@ jobs:
           cmake -S cpu -B cpubuild -G Ninja -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
           cmake --build cpubuild --target cpu_features
           grep -w adx /proc/cpuinfo > /dev/null
-          python3 wide.py ${{ matrix.cc }} out
-          objdump -d -M intel out/core_handmul.obj > hand.asm
-          objdump -d -M intel out/core_automaticmul.obj > automatic.asm
+          python3 batch.py ${{ matrix.cc }} out
+          for obj in origmul r12mul r13mul r14mul origtoom r15toom; do
+            objdump -d -M intel out/core_$obj.obj > $obj.asm
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: leaf-${{ matrix.cc }}
+          name: batch-${{ matrix.cc }}
           retention-days: 7
           path: |
             experiment/out/*.csv
