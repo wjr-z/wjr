@@ -40,6 +40,36 @@ constexpr bool constant_reduction() {
 }
 static_assert(constant_reduction());
 
+using static_shape = np::extents<size_t, 1, 2, 1, 2, 1, 2, 1, 16>;
+using static_domain = np::detail::expression_sum_domain<static_shape>;
+static_assert(std::is_empty_v<static_domain>);
+static_assert(static_domain{}.linear_size() == 128);
+static_assert(!static_domain{}.empty());
+static_assert(np::detail::expression_sum_domain<np::extents<size_t, 2, 0, 3>>{}.empty());
+static_assert(np::detail::expression_sum_domain<np::extents<size_t>>{}.linear_size() == 1);
+
+TEST(NpExpressionReduce, StaticAndDynamicBroadcastDomainsKeepIndependentShapes) {
+    std::array<int, 128> data{};
+    std::array<int, 16> bias{};
+    for (size_t i = 0; i < data.size(); ++i)
+        data[i] = static_cast<int>(i);
+    for (size_t i = 0; i < bias.size(); ++i)
+        bias[i] = static_cast<int>(2 * i);
+
+    const auto row = np::as_expr(view<const int, np::extents<size_t, 16>>(bias.data()));
+    const auto fixed = np::as_expr(view<const int, static_shape>(data.data())) + row;
+    using matrix = view<const int, np::extents<size_t, np::dynamic_extent, 16>>;
+    const auto short_rows = np::as_expr(matrix(data.data(), 2)) + row;
+    const auto full_rows = np::as_expr(matrix(data.data(), 8)) + row;
+    const auto short_domain = np::detail::bind_expression_sum_domain(short_rows);
+    const auto full_domain = np::detail::bind_expression_sum_domain(full_rows);
+    EXPECT_EQ(short_domain.extent(0), 2);
+    EXPECT_EQ(full_domain.extent(0), 8);
+    EXPECT_EQ(np::sum(short_rows), 31 * 32 / 2 + 2 * 15 * 16);
+    EXPECT_EQ(np::sum(fixed), 127 * 128 / 2 + 8 * 15 * 16);
+    EXPECT_EQ(np::sum(fixed), np::sum(full_rows));
+}
+
 TEST(NpExpressionReduce, ConstantEvaluationAndNaturalBroadcastShape) {
     EXPECT_TRUE(constant_reduction());
     int a[] = {10, 20};
