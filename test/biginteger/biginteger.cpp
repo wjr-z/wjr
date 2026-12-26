@@ -755,6 +755,43 @@ TEST(biginteger, pow) {
 #endif
 }
 
+#if WJR_HAS_BUILTIN(ASM_MUL_1) && WJR_HAS_FEATURE(GCC_STYLE_INLINE_ASM)
+static_assert([] {
+    uint64_t words[] = {UINT64_MAX, UINT64_MAX};
+    const auto carry = biginteger_detail::mul_1_short(words, words, 2, UINT64_MAX);
+    return carry == UINT64_MAX - 1 && words[0] == 1 && words[1] == UINT64_MAX &&
+           biginteger_detail::mul_1_short(words, words, 1, 3) == 0 && words[0] == 3;
+}());
+#endif
+
+TEST(biginteger, mul_1_fixed_limbs) {
+    uint64_t shifted[] = {0, 5, UINT64_MAX};
+    EXPECT_EQ(mul_1(shifted, shifted + 1, 2, 8), 7);
+    EXPECT_EQ(shifted[0], 40);
+    EXPECT_EQ(shifted[1], UINT64_MAX - 7);
+
+    constexpr uint64_t max = UINT64_MAX;
+    for (const uint64_t ml : {uint64_t{0}, uint64_t{1}, uint64_t{3}, uint64_t{1} << 63, max}) {
+        // (B^n - 1) * ml = (ml - 1) * B^n + (B^n - ml) for nonzero ml.
+        const uint64_t carry = ml == 0 ? 0 : ml - 1;
+        const uint64_t upper = ml == 0 ? 0 : max;
+        uint64_t data[] = {42, max, max, 17};
+        EXPECT_EQ(mul_1(data, data + 1, 1, ml), carry);
+        EXPECT_EQ(data[0], uint64_t{0} - ml);
+        EXPECT_EQ(data[1], max);
+        EXPECT_EQ(mul_1(data + 1, data + 1, 2, ml), carry);
+        EXPECT_EQ(data[1], uint64_t{0} - ml);
+        EXPECT_EQ(data[2], upper);
+        EXPECT_EQ(data[3], 17);
+
+        data[1] = data[2] = max;
+        EXPECT_EQ(mul_1(data, data + 1, 2, ml), carry);
+        EXPECT_EQ(data[0], uint64_t{0} - ml);
+        EXPECT_EQ(data[1], upper);
+        EXPECT_EQ(data[2], max);
+    }
+}
+
 TEST(biginteger, arithmetic_without_gmp) {
     const biginteger left = (biginteger(1) << 64) + 3;
     const biginteger right = (biginteger(1) << 64) + 5;
