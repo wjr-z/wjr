@@ -36,13 +36,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  stack-prefix:
+    if: github.ref == 'refs/heads/experiment/stack-prefix-74b5'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      matrix:
+        compiler: [clang++, g++]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Measure stack prefixes
+        env:
+          CXX: ${{ matrix.compiler }}
+        run: |
+          lscpu | head -25
+          "$CXX" --version
+          python3 benchmarks/stack_prefix.py
+
   showcase:
     if: github.event_name == 'workflow_dispatch' && inputs.showcase
     uses: ./.github/workflows/btree-showcase.yml
     permissions:
       contents: read
   benchmark:
-    if: github.event_name != 'workflow_dispatch' || !inputs.showcase
+    if: github.ref != 'refs/heads/experiment/stack-prefix-74b5' && (github.event_name != 'workflow_dispatch' || !inputs.showcase)
     runs-on: ubuntu-24.04
     env:
       BENCHMARK_PROFILE: ${{ inputs.profile || 'core' }}
