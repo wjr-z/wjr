@@ -37,6 +37,9 @@ for i,fs in enumerate([files,files[::-1]]):
  exe=cc+str(i)
  sp.check_call(opts+['bench.cpp']+[obj('common',p) for p in fs]+[lib,'-Wl,--gc-sections','-o',exe])
  with open(exe+'.csv','w') as f:sp.check_call(['./'+exe,'41'],stdout=f)
-common=[obj('common',p) for p in files if p.name not in ('baseline.cpp','trial.cpp')]
+deps=[p for p in files if p.name not in ('baseline.cpp','trial.cpp')]
+opts+=['-O1','-fsanitize=address,undefined','-fno-sanitize-recover=all']
+with cf.ThreadPoolExecutor(3) as pool:list(pool.map(compile,[('san',p) for p in deps]))
+common=[obj('san',p) for p in deps]
 sp.check_call(opts+['-O1','-g','-fsanitize=address,undefined','-fno-sanitize-recover=all','-I../test','../test/biginteger/toom.cpp',str(root/h)]+common+[lib,'-lgtest_main','-lgtest','-pthread','-Wl,--gc-sections','-o','checked'])
 sp.check_call(['./checked','--gtest_filter=biginteger.toom2_carry_cancellation:biginteger.karatsuba_balanced_scratch:biginteger.small_rectangular_scratch'])

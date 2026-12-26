@@ -7,6 +7,7 @@ permissions:
 jobs:
   native:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - {cc: g++-14, tag: g}
@@ -16,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 3
+          fetch-depth: 4
       - working-directory: experiment
         run: |
           sudo apt-get install -y libgtest-dev
