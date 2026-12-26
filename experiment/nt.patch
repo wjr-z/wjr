@@ -22,3 +22,4 @@
 +    _mm_sfence();
      #undef WJR_REGISTER_RSHIFT_N_IMPL
  }
+ 
