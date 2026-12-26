@@ -36,7 +36,10 @@ constexpr size_t toom33_n_itch(size_t n) noexcept { return 11 * (n + 2) / 8; }
 // and w5 use scratch (2*l limbs each). Recursive calls allocate separately.
 constexpr size_t toom44_n_itch(size_t n) noexcept { return 6 * ((n + 3) / 4); }
 
-constexpr size_t toom55_n_itch(size_t m) noexcept { return m * 3 + (m / 2) + 32; }
+// Split the longer operand into blocks of l = ceil(n/5). The four odd
+// products occupy 8*l limbs. Evaluation (t1, t2) and nine-point interpolation
+// (tmp) share the last 2*l limbs. Recursive products allocate separately.
+constexpr size_t toom55_n_itch(size_t n) noexcept { return 10 * ((n + 4) / 5); }
 
 template <typename T>
 WJR_INTRINSIC_INLINE uint64_t *_mul_s_allocate(T &al, WJR_MAYBE_UNUSED size_t n) noexcept {
@@ -221,7 +224,7 @@ void _mul_s_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, con
         if (!toom55_ok(n, m))
             break;
 
-        uint64_t *stk = _mul_s_allocate(stkal, toom55_n_itch(m));
+        uint64_t *stk = _mul_s_allocate(stkal, toom55_n_itch(n));
         toom55_mul_s(dst, src0, n, src1, m, stk);
         return;
     } while (0);
