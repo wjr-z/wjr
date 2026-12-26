@@ -2026,7 +2026,8 @@ private:
 
         if (WJR_LIKELY(_rest >= n)) {
             if constexpr (_can_shift_by_relocation &&
-                          std::is_same_v<remove_cvref_t<iterator_reference_t<Iter>>, value_type> &&
+                          std::is_same_v<std::remove_cvref_t<iterator_reference_t<Iter>>,
+                                         value_type> &&
                           is_trivially_allocator_construct_v<_Alty, value_type,
                                                              iterator_reference_t<Iter>>) {
                 if (!std::is_constant_evaluated() && pos != _end) {
@@ -2241,7 +2242,8 @@ private:
                     if constexpr (std::is_pointer_v<Iter>) {
                         return true;
                     } else if constexpr (requires(Iter iter) { iter.base(); }) {
-                        using base_type = remove_cvref_t<decltype(std::declval<Iter &>().base())>;
+                        using base_type =
+                            std::remove_cvref_t<decltype(std::declval<Iter &>().base())>;
                         return std::is_pointer_v<base_type> &&
                                std::is_same_v<Iter, std::move_iterator<base_type>>;
                     } else {

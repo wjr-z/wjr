@@ -14,6 +14,7 @@
 
 #include <exception>
 #include <functional>
+#include <type_traits>
 
 #include <wjr/assert.hpp>
 #include <wjr/container/compressed_value.hpp>
@@ -385,7 +386,7 @@ struct is_not_optional : std::true_type {};
 template <typename T>
 struct is_not_optional<optional<T>> : std::false_type {};
 
-template <typename T, typename U, typename VU = remove_cvref_t<U>>
+template <typename T, typename U, typename VU = std::remove_cvref_t<U>>
 struct optional_construct_with_arg
     : std::conjunction<std::negation<std::is_same<VU, std::in_place_t>>,
                        std::negation<std::is_same<VU, optional<T>>>, std::is_constructible<T, U>,
@@ -406,8 +407,8 @@ template <class U, class T>
 concept move_source = std::is_constructible_v<T, U> && optional_construct_with_v<T, U>;
 
 template <class U>
-concept scalar_operand =
-    is_not_optional<remove_cvref_t<U>>::value && is_not_nullopt_t<remove_cvref_t<U>>::value;
+concept scalar_operand = is_not_optional<std::remove_cvref_t<U>>::value &&
+                         is_not_nullopt_t<std::remove_cvref_t<U>>::value;
 
 } // namespace optional_detail
 
@@ -523,8 +524,8 @@ public:
     }
 
     template <typename U>
-    requires(!std::is_same_v<remove_cvref_t<U>, optional> &&
-             optional_detail::is_not_nullopt_t<remove_cvref_t<U>>::value &&
+    requires(!std::is_same_v<std::remove_cvref_t<U>, optional> &&
+             optional_detail::is_not_nullopt_t<std::remove_cvref_t<U>>::value &&
              std::is_constructible_v<value_type, U> && std::is_assignable_v<value_type &, U> &&
              (std::is_nothrow_constructible_v<value_type, U> ||
               std::is_nothrow_move_constructible_v<value_type>))

@@ -64,7 +64,7 @@ struct is_biginteger_expression<T, std::void_t<typename T::biginteger_expression
 
 template <typename T>
 inline constexpr bool is_biginteger_expression_v =
-    is_biginteger_expression<remove_cvref_t<T>>::value;
+    is_biginteger_expression<std::remove_cvref_t<T>>::value;
 
 /// @brief Expression nodes admitted by the converting constructor and expression adapters.
 template <typename T>

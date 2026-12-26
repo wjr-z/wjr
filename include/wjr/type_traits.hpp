@@ -14,6 +14,7 @@
 #define WJR_TYPE_TRAITS_HPP__
 
 #include <climits>
+#include <concepts>
 #include <functional>
 #include <limits>
 #include <type_traits>
@@ -138,7 +139,7 @@ inline constexpr bool is_any_of_v = is_any_of<T, Args...>::value;
  */
 template <typename T>
 struct remove_cvref {
-    using type = std::remove_cv_t<std::remove_reference_t<T>>;
+    using type = std::remove_cvref_t<T>;
 };
 
 template <typename T>
@@ -367,16 +368,10 @@ struct is_swappable
 template <typename T>
 inline constexpr bool is_swappable_v = is_swappable<T>::value;
 
-/// @private
+// Vector and biginteger size proxies specialize this after decay.
 template <typename T>
 struct _unref_wrapper_helper {
-    using type = T;
-};
-
-/// @private
-template <typename T>
-struct _unref_wrapper_helper<std::reference_wrapper<T>> {
-    using type = T &;
+    using type = std::unwrap_reference_t<T>;
 };
 
 template <typename T>
@@ -417,29 +412,14 @@ struct get_place_index<std::in_place_index_t<idx>> {
 template <typename T>
 inline constexpr size_t get_place_index_v = get_place_index<T>::value;
 
-// C++ 17 concept adapt
-
 template <typename Derived, typename Base>
-struct is_derived_from
-    : std::conjunction<std::is_base_of<Base, Derived>,
-                       std::is_convertible<const volatile Derived *, const volatile Base *>> {};
+struct is_derived_from : std::bool_constant<std::derived_from<Derived, Base>> {};
 
 template <typename Derived, typename Base>
 inline constexpr bool is_derived_from_v = is_derived_from<Derived, Base>::value;
 
-/// @private
-template <typename From, typename To, typename = void>
-struct _is_convertible_to_helper : std::false_type {};
-
-/// @private
 template <typename From, typename To>
-struct _is_convertible_to_helper<From, To,
-                                 std::void_t<decltype(static_cast<To>(std::declval<From>()))>>
-    : std::true_type {};
-
-template <typename From, typename To>
-struct is_convertible_to
-    : std::conjunction<std::is_convertible<From, To>, _is_convertible_to_helper<From, To, void>> {};
+struct is_convertible_to : std::bool_constant<std::convertible_to<From, To>> {};
 
 template <typename From, typename To>
 inline constexpr bool is_convertible_to_v = is_convertible_to<From, To>::value;
@@ -573,19 +553,13 @@ WJR_REGISTER_HAS_TYPE(compare_is_transparent, std::declval<typename Compare::is_
                       Compare);
 
 template <typename T>
-struct is_bounded_array : std::false_type {};
-
-template <typename T, std::size_t N>
-struct is_bounded_array<T[N]> : std::true_type {};
+struct is_bounded_array : std::bool_constant<std::is_bounded_array_v<T>> {};
 
 template <typename T>
 inline constexpr bool is_bounded_array_v = is_bounded_array<T>::value;
 
 template <typename T>
-struct is_unbounded_array : std::false_type {};
-
-template <typename T>
-struct is_unbounded_array<T[]> : std::true_type {};
+struct is_unbounded_array : std::bool_constant<std::is_unbounded_array_v<T>> {};
 
 template <typename T>
 inline constexpr bool is_unbounded_array_v = is_unbounded_array<T>::value;

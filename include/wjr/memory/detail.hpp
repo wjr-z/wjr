@@ -12,6 +12,7 @@
 
 #include <cstring>
 #include <memory>
+#include <type_traits>
 
 #include <wjr/concept/integral.hpp>
 #include <wjr/iterator/detail.hpp>
@@ -84,7 +85,7 @@ constexpr auto to_address(const std::move_iterator<Iter> &p) noexcept {
 template <typename Iter>
 constexpr decltype(auto) to_contiguous_address(Iter &&t) noexcept {
 #if !WJR_HAS_DEBUG(CONTIGUOUS_ITERATOR_CHECKER)
-    if constexpr (is_contiguous_iterator_v<remove_cvref_t<Iter>>) {
+    if constexpr (is_contiguous_iterator_v<std::remove_cvref_t<Iter>>) {
         return wjr::to_address(std::forward<Iter>(t));
     } else {
 #endif

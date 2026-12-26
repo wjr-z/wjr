@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include <wjr/container/detail/vector_size_reference.hpp>
 #include <wjr/container/type_traits.hpp>
 #include <wjr/type_traits.hpp>
 
@@ -21,6 +22,36 @@ static_assert(container_traits<std::vector<uint8_t>>::is_trivially_contiguous_v)
 
 struct base {};
 struct derived : base {};
+static_assert(std::is_same_v<unref_wrapper_t<const std::reference_wrapper<int> &>, int &>);
+static_assert(std::is_same_v<unref_wrapper_t<std::reference_wrapper<const int>>, const int &>);
+static_assert(std::is_same_v<unref_wrapper_t<int (&)[3]>, int *>);
+static_assert(std::is_same_v<unref_wrapper_t<int (&)(double)>, int (*)(double)>);
+
+using size_proxy = default_vector_size_reference<int *, std::size_t>;
+static_assert(std::is_same_v<unref_wrapper_t<const size_proxy &>, std::size_t &>);
+
+struct private_base : private base {};
+struct other_derived : base {};
+struct ambiguous_base : derived, other_derived {};
+struct explicit_int {
+    explicit operator int() const noexcept;
+};
+
+static_assert(!is_derived_from_v<private_base, base>);
+static_assert(!is_derived_from_v<ambiguous_base, base>);
+static_assert(is_derived_from_v<base, base>);
+static_assert(!is_convertible_to_v<explicit_int, int>);
+static_assert(is_convertible_to_v<void, void>);
+static_assert(!is_convertible_to_v<const int &, int &>);
+static_assert(is_bounded_array_v<const int[2][3]>);
+static_assert(!is_bounded_array_v<int[]>);
+static_assert(is_unbounded_array_v<const int[][3]>);
+static_assert(!is_unbounded_array_v<int (&)[3]>);
+static_assert(std::is_same_v<remove_cvref_t<const volatile int (&)[2]>, int[2]>);
+static_assert(std::is_same_v<remove_cvref_t<int (&)(double)>, int(double)>);
+static_assert(!std::is_same_v<remove_cvref<int>, std::remove_cvref<int>>);
+static_assert(!std::is_same_v<is_bounded_array<int[2]>, std::is_bounded_array<int[2]>>);
+
 enum class signed_enum : int8_t { minimum = INT8_MIN, maximum = INT8_MAX };
 enum class unsigned_enum : uint64_t { zero = 0, maximum = UINT64_MAX };
 enum unscoped_enum : unsigned { unscoped_value = 42 };

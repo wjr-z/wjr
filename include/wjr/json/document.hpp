@@ -22,6 +22,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 
 #include <wjr/format/ostream_insert.hpp>
 #include <wjr/json/fields.hpp>
@@ -70,7 +71,7 @@ public:
     template <typename Key>
     struct is_other_key
         : std::conjunction<std::negation<std::is_convertible<Key, size_type>>,
-                           std::negation<std::is_same<string_type, remove_cvref_t<Key>>>,
+                           std::negation<std::is_same<string_type, std::remove_cvref_t<Key>>>,
                            has_compare<typename object_type::key_compare, string_type, Key>,
                            has_compare<typename object_type::key_compare, Key, string_type>> {};
 };
@@ -289,7 +290,7 @@ struct document_serializer_impl {
 
 template <typename T>
 using document_serializer =
-    document_serializer_auto_completion<document_serializer_impl<remove_cvref_t<T>>>;
+    document_serializer_auto_completion<document_serializer_impl<std::remove_cvref_t<T>>>;
 
 template <typename Arithmetic>
 struct _document_serializer_arithmetic;
@@ -339,7 +340,7 @@ namespace detail {
 
 template <typename T, typename Document>
 concept document_value_constructible =
-    is_document_v<remove_cvref_t<Document>> && !std::is_reference_v<T> &&
+    is_document_v<std::remove_cvref_t<Document>> && !std::is_reference_v<T> &&
     from_document_constructible<T, Document>;
 
 /** @brief Types whose converting constructors would bypass their document serializer. */
@@ -975,7 +976,7 @@ public:
 
     template <typename T>
     requires(uses_allocator && to_document_assignable<basic_document, T &&> &&
-             !std::same_as<remove_cvref_t<T>, basic_document>)
+             !std::same_as<std::remove_cvref_t<T>, basic_document>)
     basic_document(std::allocator_arg_t, const storage_allocator_type &allocator, T &&value)
         : allocator_state(std::allocator_arg, allocator) {
         WJR_TRY {
@@ -1097,24 +1098,24 @@ public:
     }
 
     template <typename T>
-    requires(!std::same_as<remove_cvref_t<T>, basic_document> &&
+    requires(!std::same_as<std::remove_cvref_t<T>, basic_document> &&
              !to_document_constructible<basic_document, T &&>)
     explicit basic_document(T &&) = delete;
 
     template <typename T>
-    requires(!std::same_as<remove_cvref_t<T>, basic_document> &&
+    requires(!std::same_as<std::remove_cvref_t<T>, basic_document> &&
              to_document_constructible<basic_document, T &&>)
     explicit basic_document(T &&val)
         : basic_document(document_serializer<T>::template construct<basic_document>(
               std::forward<T>(val), in_place_document_serializer_to)) {}
 
     template <typename T>
-    requires(!std::same_as<remove_cvref_t<T>, basic_document> &&
+    requires(!std::same_as<std::remove_cvref_t<T>, basic_document> &&
              !to_document_assignable<basic_document, T &&>)
     basic_document &operator=(T &&) = delete;
 
     template <typename T>
-    requires(!std::same_as<remove_cvref_t<T>, basic_document> &&
+    requires(!std::same_as<std::remove_cvref_t<T>, basic_document> &&
              to_document_assignable<basic_document, T &&>)
     basic_document &operator=(T &&val) {
         if constexpr (uses_allocator) {
@@ -1129,91 +1130,91 @@ public:
     }
 
     template <typename T>
-    requires(!std::same_as<remove_cvref_t<T>, basic_document> &&
+    requires(!std::same_as<std::remove_cvref_t<T>, basic_document> &&
              !from_document_constructible<T, const basic_document &>)
     explicit operator T() & = delete;
 
     template <typename T>
-    requires(!std::same_as<remove_cvref_t<T>, basic_document> &&
+    requires(!std::same_as<std::remove_cvref_t<T>, basic_document> &&
              !from_document_constructible<T, const basic_document &>)
     explicit operator T() const & = delete;
 
     template <typename T>
-    requires(!std::same_as<remove_cvref_t<T>, basic_document> &&
+    requires(!std::same_as<std::remove_cvref_t<T>, basic_document> &&
              !from_document_constructible<T, basic_document &&>)
     explicit operator T() && = delete;
 
     template <typename T>
-    requires(!std::same_as<remove_cvref_t<T>, basic_document> &&
+    requires(!std::same_as<std::remove_cvref_t<T>, basic_document> &&
              !from_document_constructible<T, const basic_document &&>)
     explicit operator T() const && = delete;
 
     template <from_document_constructible<const basic_document &> T>
-    requires(!std::same_as<remove_cvref_t<T>, basic_document>)
+    requires(!std::same_as<std::remove_cvref_t<T>, basic_document>)
     explicit operator T() & {
         return document_serializer<T>::construct(*this, in_place_document_serializer_from);
     }
 
     template <from_document_constructible<const basic_document &> T>
-    requires(!std::same_as<remove_cvref_t<T>, basic_document>)
+    requires(!std::same_as<std::remove_cvref_t<T>, basic_document>)
     explicit operator T() const & {
         return document_serializer<T>::construct(*this, in_place_document_serializer_from);
     }
 
     template <from_document_constructible<basic_document &&> T>
-    requires(!std::same_as<remove_cvref_t<T>, basic_document>)
+    requires(!std::same_as<std::remove_cvref_t<T>, basic_document>)
     explicit operator T() && {
         return document_serializer<T>::construct(std::move(*this),
                                                  in_place_document_serializer_from);
     }
 
     template <from_document_constructible<const basic_document &&> T>
-    requires(!std::same_as<remove_cvref_t<T>, basic_document>)
+    requires(!std::same_as<std::remove_cvref_t<T>, basic_document>)
     explicit operator T() const && {
         return document_serializer<T>::construct(std::move(*this),
                                                  in_place_document_serializer_from);
     }
 
     template <typename T>
-    requires(!std::same_as<remove_cvref_t<T>, basic_document> &&
+    requires(!std::same_as<std::remove_cvref_t<T>, basic_document> &&
              !from_document_assignable<T, const basic_document &>)
     void get_to(T &) & = delete;
 
     template <typename T>
-    requires(!std::same_as<remove_cvref_t<T>, basic_document> &&
+    requires(!std::same_as<std::remove_cvref_t<T>, basic_document> &&
              !from_document_assignable<T, const basic_document &>)
     void get_to(T &) const & = delete;
 
     template <typename T>
-    requires(!std::same_as<remove_cvref_t<T>, basic_document> &&
+    requires(!std::same_as<std::remove_cvref_t<T>, basic_document> &&
              !from_document_assignable<T, basic_document &&>)
     void get_to(T &) && = delete;
 
     template <typename T>
-    requires(!std::same_as<remove_cvref_t<T>, basic_document> &&
+    requires(!std::same_as<std::remove_cvref_t<T>, basic_document> &&
              !from_document_assignable<T, const basic_document &&>)
     void get_to(T &) const && = delete;
 
     template <from_document_assignable<const basic_document &> T>
-    requires(!std::same_as<remove_cvref_t<T>, basic_document>)
+    requires(!std::same_as<std::remove_cvref_t<T>, basic_document>)
     void get_to(T &val) & {
         document_serializer<T>::assign(*this, val, in_place_document_serializer_from);
     }
 
     template <from_document_assignable<const basic_document &> T>
-    requires(!std::same_as<remove_cvref_t<T>, basic_document>)
+    requires(!std::same_as<std::remove_cvref_t<T>, basic_document>)
     void get_to(T &val) const & {
         document_serializer<T>::assign(*this, val, in_place_document_serializer_from);
     }
 
     template <from_document_assignable<basic_document &&> T>
-    requires(!std::same_as<remove_cvref_t<T>, basic_document>)
+    requires(!std::same_as<std::remove_cvref_t<T>, basic_document>)
     void get_to(T &val) && {
         document_serializer<T>::assign(std::move(*this), val, in_place_document_serializer_from);
     }
 
     template <from_document_assignable<const basic_document &&> T>
-    requires(!std::same_as<remove_cvref_t<T>, basic_document>)
+    requires(!std::same_as<std::remove_cvref_t<T>, basic_document>)
     void get_to(T &val) const && {
         document_serializer<T>::assign(std::move(*this), val, in_place_document_serializer_from);
     }
@@ -2321,7 +2322,7 @@ template <typename Document>
 class basic_document_parser {
     template <typename Parser>
     friend result<void> visitor_detail::parse(Parser &&par, ondemand_reader &rd) noexcept(
-        ::wjr::json::visitor_detail::parse_is_nothrow<::wjr::remove_cvref_t<Parser>>);
+        ::wjr::json::visitor_detail::parse_is_nothrow<std::remove_cvref_t<Parser>>);
 
     using document_type = Document;
     using string_type = typename document_type::string_type;
@@ -2561,7 +2562,7 @@ private:
 class check_parser {
     template <typename Parser>
     friend result<void> visitor_detail::parse(Parser &&par, ondemand_reader &rd) noexcept(
-        ::wjr::json::visitor_detail::parse_is_nothrow<::wjr::remove_cvref_t<Parser>>);
+        ::wjr::json::visitor_detail::parse_is_nothrow<std::remove_cvref_t<Parser>>);
 
 public:
     WJR_INTRINSIC_INLINE static result<void> parse(ondemand_reader &rd) noexcept {
