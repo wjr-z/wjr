@@ -31,7 +31,9 @@ constexpr size_t toom33_s_itch(size_t m) noexcept { return m * 4 + (m / 2) + 64;
 // For n >= 4, 4*(n+2)/3 <= 3*n/2+2. Round down the bound to avoid division by three.
 constexpr size_t toom33_n_itch(size_t n) noexcept { return n + n / 2 + 2; }
 
-constexpr size_t toom44_n_itch(size_t m) noexcept { return m * 2 + 64; }
+// Toom-4 splits the longer operand n, even for unequal products. Only w1, w3
+// and w5 use scratch (2*l limbs each). Recursive calls allocate separately.
+constexpr size_t toom44_n_itch(size_t n) noexcept { return 6 * ((n + 3) / 4); }
 
 constexpr size_t toom55_n_itch(size_t m) noexcept { return m * 3 + (m / 2) + 32; }
 
@@ -207,7 +209,7 @@ void _mul_s_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, con
             if (!toom44_ok(n, m))
                 break;
 
-            uint64_t *stk = _mul_s_allocate(stkal, toom44_n_itch(m));
+            uint64_t *stk = _mul_s_allocate(stkal, toom44_n_itch(n));
             toom44_mul_s(dst, src0, n, src1, m, stk);
             return;
         }
