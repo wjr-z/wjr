@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <vector>
 #include <wjr/biginteger/detail/mul.hpp>
+#include <wjr/memory/stack_allocator.hpp>
 
 namespace {
 
@@ -78,17 +79,28 @@ TEST(biginteger, small_rectangular_scratch) {
 }
 
 TEST(biginteger, large_rectangular_scratch) {
-    // A 2*m by m Toom-63 block cannot use the small rectangular bound.
-    constexpr size_t m =
-        std::max<size_t>(WJR_TOOM33_MUL_THRESHOLD, WJR_TOOM42_TO_TOOM63_MUL_THRESHOLD);
-    constexpr size_t n = 3 * m;
+    constexpr size_t first = WJR_TOOM33_MUL_THRESHOLD;
+    constexpr size_t split = std::max<size_t>(first, WJR_TOOM42_TO_TOOM63_MUL_THRESHOLD);
+    constexpr size_t limit = stack_allocator_threshold / sizeof(uint64_t);
+    constexpr size_t last_small = 3 * ((limit - 1) / 10);
     std::mt19937_64 rng(6342);
-    std::vector<uint64_t> x(n), y(m), actual(n + m), expected(n + m);
-    std::generate(x.begin(), x.end(), [&] { return rng(); });
-    std::generate(y.begin(), y.end(), [&] { return rng(); });
-    mul_s(actual.data(), x.data(), n, y.data(), m);
-    basecase_mul_s(expected.data(), x.data(), n, y.data(), m);
-    ASSERT_EQ(actual, expected);
+    for (size_t m :
+         {first, first + 1, split - 1, split, split + 1, split + 2, last_small, last_small + 1}) {
+        if (m < first) {
+            continue;
+        }
+        std::vector<uint64_t> x(7 * m), y(m), actual(8 * m), expected(8 * m);
+        std::generate(x.begin(), x.end(), [&] { return rng(); });
+        std::generate(y.begin(), y.end(), [&] { return rng(); });
+        // Shortest and longest tails after one block and after repeated blocks.
+        const size_t start = (5 * m + 1) / 2;
+        for (size_t n : {start, 3 * m, start + 2 * m - 1, start + 2 * m, start + 4 * m - 1}) {
+            SCOPED_TRACE(testing::Message() << n << " x " << m);
+            mul_s(actual.data(), x.data(), n, y.data(), m);
+            basecase_mul_s(expected.data(), x.data(), n, y.data(), m);
+            ASSERT_TRUE(std::equal(expected.begin(), expected.begin() + n + m, actual.begin()));
+        }
+    }
 }
 
 } // namespace
