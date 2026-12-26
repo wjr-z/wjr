@@ -23,17 +23,18 @@ extern "C" void NAME(uint64_t*d,const uint64_t*a,size_t n,const uint64_t*b,size_
 }
 """
 
-def trial(reuse):
+def trial(only56):
  v=base
  for kind in ['toom_eval_opposite_exp_args_k3','toom_eval_opposite_exp_args']:
   i=v.index('WJR_NODISCARD bool toom_eval_opposite_2_exp('+kind+' &')
   j=v.index('WJR_NODISCARD bool toom_eval_opposite_half_exp',i)
-  t='template <unsigned int Exp>\n'+v[i:j].replace('rest, exp]', 'rest, exponent]').replace('k, exp]', 'k, exponent]').replace('    auto &[cf0, cf1]', '    constexpr auto exp = Exp;\n    WJR_ASSERT(exp == exponent);\n    auto &[cf0, cf1]')
+  t=v[i:j]
+  if only56 and kind.endswith('k3'):continue
   if kind.endswith('k3'):
    t=t.replace('    uint64_t cfstk = lshift_n(stk, wp + len, len, exp);',"""    // At +/-1, read the middle coefficient directly.
     const auto *odd = wp + len;
     uint64_t cfstk = 0;
-    if constexpr (Exp != 0) {
+    if (exp != 0) {
         cfstk = lshift_n(stk, odd, len, exp);
         odd = stk;
     }""").replace('t1p, stk, len','t1p, odd, len')
@@ -43,7 +44,7 @@ def trial(reuse):
    b=t.index('    if (k & 1)',a)
    t=t[:a]+"""    // The five- and six-block evaluations both have full x and x^3 terms.
     uint64_t cfstk;
-    if constexpr (Exp == 0) {
+    if (exp == 0) {
         cfstk = addc_n(stk, wp + len, wp + 3 * len, len);
     } else {
         cfstk = lshift_n(stk, wp + len, len, exp);
@@ -52,18 +53,6 @@ def trial(reuse):
 
 """+t[b:]
   v=v[:i]+t+v[j:]
- for arg,count in [('args0',2),('args1',2),('args',1)]:
-  old='toom_eval_opposite_2_exp('+arg+')'
-  assert v.count(old)==2*count
-  for _ in range(count):
-   for exp in (0,1):v=v.replace(old,f'toom_eval_opposite_2_exp<{exp}>({arg})',1)
- if reuse:
-  v=v.replace('    const uint64_t cfstk = lshift_n(stk, wp + len, len, exp);',"""    // The previous +/-2 evaluation left the low limbs of 2*V1 in stk.
-    WJR_ASSERT(exp == 1);
-    const uint64_t cfstk = wp[2 * len - 1] >> 63;""",1)
-  v=v.replace('    neg = toom_eval_opposite_half_exp(args0);\n    neg ^= toom_eval_opposite_half_exp(args1);',"""    // Consume 2*V1 before the six-block evaluator overwrites the shared temporary.
-    neg = toom_eval_opposite_half_exp(args1);
-    neg ^= toom_eval_opposite_half_exp(args0);""",1)
  return v
 for variant,code,top in [('orig',mul,base),('direct',mul,trial(False)),('reuse',mul,trial(True))]:
  prefix='' if variant=='orig' else ''.join(f'#define {x} {variant}_{x}\n' for x in sorted(names))
