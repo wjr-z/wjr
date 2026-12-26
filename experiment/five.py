@@ -25,7 +25,7 @@ extern "C" void NAME(uint64_t*d,const uint64_t*a,size_t n,const uint64_t*b,size_
 
 def candidate(at):
  start=base.index("    // W1 = W2 * x + W1 :")
- end=base.index("    cf = addc_1(dst + l * 4",start)
+ end=base.index("    WJR_ASSERT(cf == 0);",start)
  return base[:start]+f"""    // Subtract the low block of r3 from r1+r3. Pass the borrow on to
     // the subtraction of r4 + high(r3) from the middle two blocks.
     cf = subc_n(w1p, w1p, w3p, l);
@@ -35,6 +35,8 @@ def candidate(at):
     // Fold the extra word of w1p into block 3 before the single carry chain.
     cf2 += addc_1({at}, {at}, l, cf1);
     cf = addc_n(dst + l, dst + l, w1p, 3 * l);
+    // cf2 can temporarily be -1. Cancel the final carry before propagating.
+    cf = addc_1(dst + l * 4, dst + l * 4, rn + rm, cf2 + cf);
 """+base[end:]
 for variant,code,top in [('orig',mul,base),('scratch',mul,candidate('w3p')),('output',mul,candidate('dst + 3 * l'))]:
  prefix='' if variant=='orig' else ''.join(f'#define {x} {variant}_{x}\n' for x in sorted(names))
