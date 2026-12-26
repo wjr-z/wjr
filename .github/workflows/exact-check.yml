@@ -1,4 +1,4 @@
-name: Temporary carry and borrow audit
+name: R10 exact division dispatch comparison
 on:
   push:
     branches: [experiment/r10-exact-fusion]
@@ -18,26 +18,19 @@ jobs:
           if ! command -v ${{ matrix.cc }}; then sudo apt-get update -qq && sudo apt-get install -y ${{ matrix.cc }}; fi
           lscpu > cpu.txt
           grep "Model name" cpu.txt
-          python3 experiment/fallback_only.py include experiment/carry.cpp
-          opts=(-std=c++20 -march=native -DNDEBUG -DWJR_DEBUG_LEVEL=0 -Iinclude audit.cpp)
+          opts=(-std=c++20 -march=native -DNDEBUG -DWJR_DEBUG_LEVEL=0 -Iinclude experiment/exact.cpp src/arch/x86/math/shift.cpp)
           ${{ matrix.cc }} -O3 "${opts[@]}" -o exact
           ./exact > run.csv
-          ${{ matrix.cc }} -O3 "${opts[@]}" -march=x86-64 -o baseline
-          ./baseline > base.csv
-          objdump -d -M intel baseline > base.asm
-          python3 experiment/carry.py run.csv
+          python3 experiment/report.py run.csv
           objdump -d -M intel exact > exact.asm
           ${{ matrix.cc }} -O1 -fsanitize=address,undefined -fno-sanitize-recover=all "${opts[@]}" -o check
-          ./check > /dev/null
+          ./check verify > /dev/null
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: exact-${{ matrix.cc }}
           retention-days: 7
           path: |
-            audit.cpp
             run.csv
-            base.csv
-            base.asm
             cpu.txt
             exact.asm
