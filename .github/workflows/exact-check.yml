@@ -1,4 +1,4 @@
-name: R12 through R15 recursive comparison
+name: R17 Toom32 shared difference
 on:
   push:
     branches: [experiment/r10-exact-fusion]
@@ -22,17 +22,13 @@ jobs:
           git clone -q --depth 1 -b v0.10.1 https://github.com/google/cpu_features.git cpu
           cmake -S cpu -B cpubuild -G Ninja -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
           cmake --build cpubuild --target cpu_features
-          grep -w adx /proc/cpuinfo > /dev/null
-          python3 batch.py ${{ matrix.cc }} out
-          for obj in origmul r12mul r13mul r14mul origtoom r15toom; do
-            objdump -d -M intel out/core_$obj.obj > $obj.asm
-          done
+          python3 fold.py ${{ matrix.cc }} out
+          python3 foldstats.py out
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: batch-${{ matrix.cc }}
+          name: fold-${{ matrix.cc }}
           retention-days: 7
           path: |
             experiment/out/*.csv
             experiment/cpu.txt
-            experiment/*.asm
