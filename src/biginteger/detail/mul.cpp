@@ -42,6 +42,14 @@ constexpr size_t toom2_itch(size_t n) noexcept {
     }
 }
 
+constexpr size_t toom22_n_itch(size_t n) noexcept {
+    return toom2_itch<toom22_mul_threshold, toom33_mul_threshold>(n);
+}
+
+constexpr size_t toom2_sqr_itch(size_t n) noexcept {
+    return toom2_itch<toom2_sqr_threshold, toom3_sqr_threshold>(n);
+}
+
 constexpr size_t toom33_s_itch(size_t m) noexcept { return m * 4 + (m / 2) + 64; }
 constexpr size_t toom33_n_itch(size_t m) noexcept { return m * 2 + 64; }
 
@@ -370,8 +378,7 @@ void _mul_n_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, const uint64_
     unique_stack_allocator stkal;
 
     if (n < toom33_mul_threshold) {
-        uint64_t *stk =
-            stkal.allocate<uint64_t>(toom2_itch<toom22_mul_threshold, toom33_mul_threshold>(n));
+        uint64_t *stk = stkal.allocate<uint64_t>(toom22_n_itch(n));
         return toom22_mul_s(dst, src0, n, src1, n, stk);
     }
 
@@ -404,8 +411,7 @@ void _sqr_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src, size_t n) noexce
     unique_stack_allocator stkal;
 
     if (n < toom3_sqr_threshold) {
-        uint64_t *stk =
-            stkal.allocate<uint64_t>(toom2_itch<toom2_sqr_threshold, toom3_sqr_threshold>(n));
+        uint64_t *stk = stkal.allocate<uint64_t>(toom2_sqr_itch(n));
         return toom2_sqr(dst, src, n, stk);
     }
 
