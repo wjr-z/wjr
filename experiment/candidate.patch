@@ -1,0 +1,35 @@
+--- a/src/biginteger/detail/high-toom.cpp
++++ b/src/biginteger/detail/high-toom.cpp
+@@ -572,10 +572,14 @@
+     cft1 = toom_addlsh(t1p, wp, len, wp + len * 2, rest, 0, exp * 2);
+ 
+     // deal with even position
+-    uint64_t cfstk = lshift_n(stk, wp + len, len, exp);
+-
+-    cf0 = cft1 + cfstk + addc_n(t0p, t1p, stk, len);
+-    return abs_subc_n(t1p, t1p, stk, len, cf1, cft1, cfstk) < 0;
++    const auto *odd = wp + len;
++    uint64_t cfstk = 0;
++    if (exp != 0) {
++        cfstk = lshift_n(stk, odd, len, exp);
++        odd = stk;
++    }
++    cf0 = cft1 + cfstk + addc_n(t0p, t1p, odd, len);
++    return abs_subc_n(t1p, t1p, odd, len, cf1, cft1, cfstk) < 0;
+ }
+ 
+ WJR_NODISCARD bool toom_eval_opposite_half_exp(toom_eval_opposite_exp_args_k3 &args) noexcept {
+@@ -610,8 +614,11 @@
+     }
+ 
+     // deal with even position
+-    uint64_t cfstk = lshift_n(stk, wp + len, len, exp);
+-    for (size_t i = 3; i < k - 1; i += 2) {
++    // At +/-1 the odd coefficients have unit weight. Seed the sum directly.
++    const bool unit = exp == 0 && k >= 5;
++    uint64_t cfstk = unit ? addc_n(stk, wp + len, wp + 3 * len, len)
++                          : lshift_n(stk, wp + len, len, exp);
++    for (size_t i = unit ? 5 : 3; i < k - 1; i += 2) {
+         cfstk += addlsh_n(stk, stk, wp + len * i, len, exp * i);
+     }
+ 
