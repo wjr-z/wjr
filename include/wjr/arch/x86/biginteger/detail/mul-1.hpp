@@ -26,7 +26,7 @@ extern "C" WJR_ALL_NONNULL WJR_MS_ABI uint64_t __wjr_asm_mul_1(uint64_t *dst, co
     #if WJR_HAS_FEATURE(GCC_STYLE_INLINE_ASM)
 namespace biginteger_detail {
 
-WJR_INTRINSIC_CONSTEXPR20 uint64_t mulx_limb(uint64_t x, uint64_t ml, uint64_t &hi) noexcept {
+WJR_INTRINSIC_CONSTEXPR uint64_t mulx_limb(uint64_t x, uint64_t ml, uint64_t &hi) noexcept {
     if (is_constant_evaluated()) {
         return fallback_mul64(x, ml, hi);
     }
@@ -38,8 +38,8 @@ WJR_INTRINSIC_CONSTEXPR20 uint64_t mulx_limb(uint64_t x, uint64_t ml, uint64_t &
 }
 
 /// @pre n is 1 or 2, with the same overlap contract as mul_1.
-WJR_INTRINSIC_CONSTEXPR20 uint64_t mul_1_short(uint64_t *dst, const uint64_t *src, size_t n,
-                                               uint64_t ml) noexcept {
+WJR_INTRINSIC_CONSTEXPR uint64_t mul_1_short(uint64_t *dst, const uint64_t *src, size_t n,
+                                             uint64_t ml) noexcept {
     uint64_t carry;
     dst[0] = mulx_limb(src[0], ml, carry);
     if (n == 1) {

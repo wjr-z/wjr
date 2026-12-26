@@ -50,7 +50,7 @@ WJR_INTRINSIC_CONSTEXPR void fallback_set_n(T *dst, T val, size_t n) noexcept {
  *
  */
 template <nonbool_unsigned_integral T>
-WJR_INTRINSIC_CONSTEXPR20 void set_n(T *dst, type_identity_t<T> val, size_t n) noexcept {
+WJR_INTRINSIC_CONSTEXPR void set_n(T *dst, type_identity_t<T> val, size_t n) noexcept {
 #if WJR_HAS_BUILTIN(SET_N)
     if constexpr (set_detail::simd_element<T>) {
         if (!is_constant_evaluated()) {

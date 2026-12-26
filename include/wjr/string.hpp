@@ -111,14 +111,7 @@ _uninitialized_resize(std::basic_string<CharT, Traits, Alloc> &str,
     #if defined(WJR_HAS_ADDRESS_SANITIZER)
     str.resize(sz);
     #else
-        // Before C++20, reserve may shrink capacity, so only reserve when sz > capacity()
-        #if !defined(WJR_CPP_20)
-    if (sz > str.capacity()) {
-        #endif
-        str.reserve(sz);
-        #if !defined(WJR_CPP_20)
-    }
-        #endif
+    str.reserve(sz);
 
     string_set_length_hacker(str, sz);
         #if defined(__GLIBCXX__) || defined(_LIBCPP_VERSION)

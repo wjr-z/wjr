@@ -3,10 +3,6 @@
 
 #include <wjr/config/compiler.hpp>
 
-#if !defined(WJR_CPP_20)
-    #error "wjr::np requires C++20."
-#endif
-
 // Link wjr::np so every translation unit sees the same backend configuration.
 #if !defined(MDSPAN_USE_PAREN_OPERATOR) || MDSPAN_USE_PAREN_OPERATOR != 1 ||                       \
     !defined(MDSPAN_USE_BRACKET_OPERATOR) || MDSPAN_USE_BRACKET_OPERATOR != 0
