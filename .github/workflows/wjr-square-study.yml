@@ -1,0 +1,42 @@
+name: Temporary WJR square A/B
+on:
+  push:
+    branches: ['experiment/wjr-cpp-*']
+permissions:
+  contents: read
+jobs:
+  measure:
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, cc: g++-14, label: gcc14}
+          - {os: ubuntu-24.04, cc: clang++-18, label: clang18}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the original and candidate on this runner
+        run: |
+          git apply --check experiment/candidate.patch
+          git apply experiment/candidate.patch
+          cp include/wjr/biginteger/detail/mul.hpp experiment/candidate.txt
+          git apply -R experiment/candidate.patch
+          git clone --quiet --depth 1 --branch v0.10.1 https://github.com/google/cpu_features.git "$RUNNER_TEMP/cpu"
+          export CPU_FEATURES="$RUNNER_TEMP/cpu"
+          python3 experiment/worker.py . out ${{ matrix.cc }} 51
+          echo "$GITHUB_SHA" > out/revision
+      - name: Check square with ASan and UBSan
+        run: |
+          cd out
+          ${{ matrix.cc }} -std=c++20 -O1 -DNDEBUG -DWJR_DEBUG_LEVEL=0 -march=x86-64 -I../include -fsanitize=address,undefined -fno-sanitize-recover=all original.cpp trial.cpp ../experiment/bench.cpp set.obj cpuinfo.obj cpu/libcpu_features.a -o checked
+          ./checked 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-${{ matrix.label }}
+          path: |
+            out/*.csv
+            out/*.json
+            out/revision
+          retention-days: 7
