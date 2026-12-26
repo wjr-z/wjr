@@ -62,8 +62,8 @@ WJR_INTRINSIC_INLINE uint64_t mul_1(uint64_t *dst, const uint64_t *src, size_t n
         if WJR_BUILTIN_CONSTANT_CONSTEXPR (WJR_BUILTIN_CONSTANT_P_TRUE(n == 2 && ml > 1)) {
             // lshift_n writes backwards, but mul_1 permits dst == src - 1.
             const uint64_t lo = src[0];
-            const uint64_t hi = src[1];
             dst[0] = lo << c;
+            const uint64_t hi = src[1];
             dst[1] = shld(hi, lo, c);
             return hi >> (64 - c);
         }
@@ -72,21 +72,6 @@ WJR_INTRINSIC_INLINE uint64_t mul_1(uint64_t *dst, const uint64_t *src, size_t n
     }
 
 #if WJR_HAS_BUILTIN(ASM_MUL_1)
-    // Bypass the assembly jump table only for known short products.
-    if WJR_BUILTIN_CONSTANT_CONSTEXPR (WJR_BUILTIN_CONSTANT_P(n) && n <= 2) {
-        uint64_t carry;
-        dst[0] = mul(src[0], ml, carry);
-        if (n == 1) {
-            return carry;
-        }
-
-        uint64_t hi;
-        const uint64_t lo = mul(src[1], ml, hi);
-        const uint64_t sum = lo + carry;
-        dst[1] = sum;
-        return hi + (sum < lo);
-    }
-
     return asm_mul_1(dst, src, n, ml);
 #else
     return fallback_mul_1(dst, src, n, ml);

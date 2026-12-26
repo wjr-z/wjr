@@ -62,6 +62,24 @@ extern "C" WJR_ALL_NONNULL WJR_MS_ABI uint64_t __wjr_asm_mul_1(uint64_t *dst, co
 
 WJR_INTRINSIC_INLINE uint64_t asm_mul_1(uint64_t *dst, const uint64_t *src, size_t n,
                                         uint64_t rdx) noexcept {
+    #if WJR_HAS_FEATURE(GCC_STYLE_INLINE_ASM)
+    // Bypass the assembly jump table only for known short products.
+    if (WJR_BUILTIN_CONSTANT_P(n) && n <= 2) {
+        uint64_t lo, carry;
+        asm("mulx{q %2, %0, %1| %1, %0, %2}" : "=r"(lo), "=r"(carry) : "r"(src[0]), "d"(rdx));
+        dst[0] = lo;
+        if (n == 1) {
+            return carry;
+        }
+
+        uint64_t hi;
+        asm("mulx{q %2, %0, %1| %1, %0, %2}" : "=r"(lo), "=r"(hi) : "r"(src[1]), "d"(rdx));
+        const uint64_t sum = lo + carry;
+        dst[1] = sum;
+        return hi + (sum < lo);
+    }
+    #endif
+
     return __wjr_asm_mul_1(dst, src, n, rdx);
 }
 
