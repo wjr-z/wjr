@@ -15,6 +15,7 @@
 #include <concepts>
 #include <exception>
 #include <functional>
+#include <type_traits>
 
 #include <wjr/assert.hpp>
 #include <wjr/container/compressed_value.hpp>
@@ -43,8 +44,8 @@ public:
     WJR_ENABLE_DEFAULT_SPECIAL_MEMBERS(unexpected);
 
     template <typename Err = E>
-    requires(!std::same_as<remove_cvref_t<Err>, unexpected> &&
-             !std::same_as<remove_cvref_t<Err>, std::in_place_t> &&
+    requires(!std::same_as<std::remove_cvref_t<Err>, unexpected> &&
+             !std::same_as<std::remove_cvref_t<Err>, std::in_place_t> &&
              std::is_constructible_v<E, Err &&>)
     constexpr explicit unexpected(Err &&e) noexcept(std::is_nothrow_constructible_v<E, Err &&>)
         : Mybase(enable_default_constructor), m_err(std::forward<Err>(e)) {}
@@ -719,7 +720,7 @@ struct is_not_expected : std::true_type {};
 template <typename T, typename E>
 struct is_not_expected<expected<T, E>> : std::false_type {};
 
-template <typename T, typename E, typename U, typename VU = remove_cvref_t<U>>
+template <typename T, typename E, typename U, typename VU = std::remove_cvref_t<U>>
 struct expected_construct_with_arg
     : std::conjunction<std::negation<std::is_same<VU, std::in_place_t>>,
                        std::negation<std::is_same<VU, expected<T, E>>>, std::is_constructible<T, U>,
@@ -736,8 +737,8 @@ concept value_argument_for = expected_construct_with_arg_v<T, E, U>;
 
 /// @brief Ordinary values compared against an expected, excluding both wrapper families.
 template <typename U>
-concept ordinary_value =
-    is_not_expected<remove_cvref_t<U>>::value && is_not_unexpected<remove_cvref_t<U>>::value;
+concept ordinary_value = is_not_expected<std::remove_cvref_t<U>>::value &&
+                         is_not_unexpected<std::remove_cvref_t<U>>::value;
 
 } // namespace expected_detail
 
@@ -876,8 +877,8 @@ public:
     }
 
     template <typename U>
-    requires(!std::is_same_v<remove_cvref_t<U>, expected> &&
-             expected_detail::is_not_unexpected<remove_cvref_t<U>>::value &&
+    requires(!std::is_same_v<std::remove_cvref_t<U>, expected> &&
+             expected_detail::is_not_unexpected<std::remove_cvref_t<U>>::value &&
              std::is_constructible_v<T, U> && std::is_assignable_v<T &, U> &&
              (std::is_nothrow_constructible_v<T, U> || std::is_nothrow_move_constructible_v<T> ||
               std::is_nothrow_move_constructible_v<error_type>))

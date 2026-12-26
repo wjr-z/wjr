@@ -3,6 +3,7 @@
 
 #include <concepts>
 #include <tuple>
+#include <type_traits>
 
 #include <wjr/container/container_of.hpp>
 #include <wjr/crtp/class_base.hpp>
@@ -154,10 +155,10 @@ namespace product_detail {
 
 /// @private Require distinct products with equal arity before probing element access.
 template <typename Source, typename Destination>
-concept same_tuple_arity = !std::same_as<remove_cvref_t<Source>, Destination> && requires {
+concept same_tuple_arity = !std::same_as<std::remove_cvref_t<Source>, Destination> && requires {
     std::tuple_size<Destination>::value;
-    std::tuple_size<remove_cvref_t<Source>>::value;
-} && (std::tuple_size_v<Destination> == std::tuple_size_v<remove_cvref_t<Source>>);
+    std::tuple_size<std::remove_cvref_t<Source>>::value;
+} && (std::tuple_size_v<Destination> == std::tuple_size_v<std::remove_cvref_t<Source>>);
 
 /// @private Test qualified element access and the requested operation together.
 template <template <typename...> typename Test, typename Source, typename Destination, size_t I>
