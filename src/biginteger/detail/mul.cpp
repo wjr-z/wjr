@@ -27,9 +27,10 @@ constexpr size_t toom22_n_itch(size_t n) noexcept { return n * 2 + 64; }
 
 constexpr size_t toom33_s_itch(size_t m) noexcept { return m * 4 + (m / 2) + 64; }
 
-// Balanced Toom-3 needs 4*ceil(n/3) limbs for w1 and w3. Children allocate separately.
-// For n >= 4, 4*(n+2)/3 <= 3*n/2+2. Round down the bound to avoid division by three.
-constexpr size_t toom33_n_itch(size_t n) noexcept { return n + n / 2 + 2; }
+// Balanced Toom-3 uses scratch only for w1 and w3, each with 2*ceil(n/3) limbs.
+// Children allocate separately. Since 4*ceil(n/3) <= 4*(n+2)/3 <= 11*(n+2)/8,
+// truncating the shift-based bound still covers both buffers.
+constexpr size_t toom33_n_itch(size_t n) noexcept { return 11 * (n + 2) / 8; }
 
 // Toom-4 splits the longer operand n, even for unequal products. Only w1, w3
 // and w5 use scratch (2*l limbs each). Recursive calls allocate separately.
