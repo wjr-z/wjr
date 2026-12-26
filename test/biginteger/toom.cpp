@@ -85,16 +85,26 @@ TEST(biginteger, rectangular_toom_dispatch) {
         std::generate(x.begin(), x.end(), [&] { return rng(); });
         std::generate(y.begin(), y.end(), [&] { return rng(); });
 
+        const auto check_n = [&](size_t n) {
+            SCOPED_TRACE(testing::Message() << n << " x " << m);
+            mul_s(actual.data(), x.data(), n, y.data(), m);
+            basecase_mul_s(expected.data(), x.data(), n, y.data(), m);
+            ASSERT_TRUE(std::equal(expected.begin(), expected.begin() + n + m, actual.begin()));
+        };
+
+        // Cover every split residue before the Toom-33 crossover.
+        if (m < WJR_TOOM44_MUL_THRESHOLD) {
+            for (size_t n = m + 1; 6 * n < 7 * m; ++n) {
+                check_n(n);
+            }
+        }
+
         // Check both sides of each dispatch and block-size boundary.
         for (size_t boundary :
              {m + 1, (7 * m + 5) / 6, (4 * m + 2) / 3, (3 * m + 1) / 2, (5 * m + 2) / 3,
               (7 * m + 3) / 4, (11 * m + 5) / 6, 2 * m, (5 * m + 1) / 2}) {
-            for (size_t n : {boundary - 1, boundary}) {
-                SCOPED_TRACE(testing::Message() << n << " x " << m);
-                mul_s(actual.data(), x.data(), n, y.data(), m);
-                basecase_mul_s(expected.data(), x.data(), n, y.data(), m);
-                ASSERT_TRUE(std::equal(expected.begin(), expected.begin() + n + m, actual.begin()));
-            }
+            check_n(boundary - 1);
+            check_n(boundary);
         }
     };
 

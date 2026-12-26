@@ -55,14 +55,17 @@ constexpr size_t toom2_sqr_itch(size_t n) noexcept {
     return toom2_itch<toom2_sqr_threshold, toom3_sqr_threshold>(n);
 }
 
-constexpr size_t toom_rect_itch(size_t n, size_t m) noexcept {
-    // Only Toom-63 needs 10 blocks. Match its dispatch and split exactly.
-    if (6 * n >= 11 * m && m >= toom42_to_toom63_mul_threshold) {
-        return 10 * (n >= 2 * m ? (n + 5) / 6 : (m + 2) / 3);
-    }
+// Only w1 and w3 use scratch. For the longer operand n,
+// 4*ceil(n/3) <= 4*(n+2)/3 <= 11*(n+2)/8.
+constexpr size_t toom33_s_itch(size_t n) noexcept { return 11 * (n + 2) / 8; }
 
+constexpr size_t toom63_s_itch(size_t n, size_t m) noexcept {
+    return 10 * (n >= 2 * m ? (n + 5) / 6 : (m + 2) / 3);
+}
+
+constexpr size_t toom_rect_itch(size_t m) noexcept {
     // Share one bound instead of allocating separately in every branch.
-    // Toom-32/33/42 use 4 blocks of at most ceil(5*m/8) limbs.
+    // Toom-32/42 use 4 blocks of at most ceil(5*m/8) limbs.
     // Toom-43/53 use 6 blocks of ceil(max(n/p, m/3)) limbs. With 2*n < 3*m
     // or 6*n < 11*m respectively, 6*ceil(n/p) is at most (9*m+15)/4
     // or (11*m+23)/5. Both fit 5*m/2+4, as does 6*ceil(m/3).
@@ -308,17 +311,27 @@ void _mul_s_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, con
         cf = addc_1(dst + m, dst + m, n, 0, cf);
         WJR_ASSERT(cf == 0);
     } else {
-        uint64_t *stk = _mul_s_allocate(stkal, toom_rect_itch(n, m));
-
         if (6 * n < 7 * m) {
-            toom33_mul_s(dst, src0, n, src1, m, stk);
+            uint64_t *stk = _mul_s_allocate(stkal, toom33_s_itch(n));
+            return toom33_mul_s(dst, src0, n, src1, m, stk);
+        }
+
+        const bool wide = 6 * n >= 11 * m;
+        if (wide && m >= toom42_to_toom63_mul_threshold) {
+            uint64_t *stk = _mul_s_allocate(stkal, toom63_s_itch(n, m));
+            return toom63_mul_s(dst, src0, n, src1, m, stk);
+        }
+
+        uint64_t *stk = _mul_s_allocate(stkal, toom_rect_itch(m));
+        if (wide) {
+            toom42_mul_s(dst, src0, n, src1, m, stk);
         } else if (2 * n < 3 * m) {
             if (m < toom32_to_toom43_mul_threshold) {
                 toom32_mul_s(dst, src0, n, src1, m, stk);
             } else {
                 toom43_mul_s(dst, src0, n, src1, m, stk);
             }
-        } else if (6 * n < 11 * m) {
+        } else {
             if (4 * n < 7 * m) {
                 if (m < toom32_to_toom53_mul_threshold) {
                     toom32_mul_s(dst, src0, n, src1, m, stk);
@@ -331,12 +344,6 @@ void _mul_s_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, con
                 } else {
                     toom53_mul_s(dst, src0, n, src1, m, stk);
                 }
-            }
-        } else {
-            if (m < toom42_to_toom63_mul_threshold) {
-                toom42_mul_s(dst, src0, n, src1, m, stk);
-            } else {
-                toom63_mul_s(dst, src0, n, src1, m, stk);
             }
         }
     }
