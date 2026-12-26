@@ -82,10 +82,11 @@ TEST(biginteger, large_rectangular_scratch) {
     constexpr size_t first = WJR_TOOM33_MUL_THRESHOLD;
     constexpr size_t split = std::max<size_t>(first, WJR_TOOM42_TO_TOOM63_MUL_THRESHOLD);
     constexpr size_t limit = stack_allocator_threshold / sizeof(uint64_t);
+    // Cover all three remainders with scratch beyond the arena threshold.
     constexpr size_t last_small = 3 * ((limit - 1) / 10);
     std::mt19937_64 rng(6342);
-    for (size_t m :
-         {first, first + 1, split - 1, split, split + 1, split + 2, last_small, last_small + 1}) {
+    for (size_t m : {first, first + 1, split - 1, split, split + 1, split + 2, last_small,
+                     last_small + 1, last_small + 2, last_small + 3}) {
         if (m < first) {
             continue;
         }

@@ -251,13 +251,9 @@ void _mul_s_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, con
         // l = ceil(m/2), Toom-63 reserves 10*l with l = ceil(m/3).
         const bool use42 = m < toom42_to_toom63_mul_threshold;
         const size_t scratch = use42 ? 4 * ((m + 1) / 2) : 10 * ((m + 2) / 3);
-        // Keep the previous heap size for large scratch requests. Shrinking
-        // those slowed down large products on Windows.
-        constexpr size_t limit = stack_allocator_threshold / sizeof(uint64_t);
-        // Tail r satisfies 2*r < 5*m, so r+m <= floor((7*m-1)/2). Keep the 4*m
-        // layout here to avoid a measured regression near the arena cutoff.
+        // The tail uses its own scratch. Its product needs r+m limbs with 2*r < 5*m.
         uint64_t *tmp = _mul_s_allocate(stkal, 4 * m);
-        uint64_t *stk = _mul_s_allocate(stkal, scratch >= limit ? toom33_s_itch(m) : scratch);
+        uint64_t *stk = _mul_s_allocate(stkal, scratch);
 
         if (use42) {
             toom42_mul_s(dst, src0, 2 * m, src1, m, stk);
