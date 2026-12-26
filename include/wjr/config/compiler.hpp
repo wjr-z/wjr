@@ -58,34 +58,24 @@
     #error "GCC, Clang or MSVC is required"
 #endif
 
-#if WJR_CPP_STANDARD >= 199711L
-    #define WJR_CPP_03
+#if WJR_CPP_STANDARD < 202002L
+    #error "WJR requires C++20 or later"
 #endif
-#if WJR_CPP_STANDARD >= 201103L
-    #define WJR_CPP_11
-#endif
-#if WJR_CPP_STANDARD >= 201402L
-    #define WJR_CPP_14
-#endif
-#if WJR_CPP_STANDARD > 201402L
-    #define WJR_CPP_17
-#endif
-#if WJR_CPP_STANDARD > 201703L
-    #define WJR_CPP_20
-#endif
+
+#include <version>
+
+// Compatibility for consumers that test the older language levels.
+#define WJR_CPP_03
+#define WJR_CPP_11
+#define WJR_CPP_14
+#define WJR_CPP_17
+#define WJR_CPP_20
+
 #if WJR_CPP_STANDARD > 202002L
     #define WJR_CPP_23
 #endif
 #if WJR_CPP_STANDARD > 202302L
     #define WJR_CPP_26
-#endif
-
-#if WJR_CPP_STANDARD < 202002L
-    #error "WJR requires C++20 or later"
-#endif
-
-#if defined(WJR_CPP_20)
-    #include <version>
 #endif
 
 #endif // !WJR_CONFIG_COMPILER_HPP__

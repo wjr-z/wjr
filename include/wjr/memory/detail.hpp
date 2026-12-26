@@ -10,13 +10,12 @@
 #ifndef WJR_MEMORY_DETAIL_HPP__
 #define WJR_MEMORY_DETAIL_HPP__
 
+#include <bit>
 #include <cstring>
 #include <memory>
 
 #include <wjr/concept/integral.hpp>
 #include <wjr/iterator/detail.hpp>
-
-#include <bit>
 
 namespace wjr {
 
@@ -30,42 +29,7 @@ WJR_CONST WJR_INTRINSIC_CONSTEXPR void *voidify(const volatile void *ptr) noexce
     return const_cast<void *>(ptr);
 }
 
-#if defined(WJR_CPP_20)
 using std::to_address;
-#else
-WJR_REGISTER_HAS_TYPE(pointer_traits_to_address,
-                      std::pointer_traits<Ptr>::to_address(std::declval<const Ptr &>()), Ptr);
-
-    #if defined(_MSC_VER)
-WJR_REGISTER_HAS_TYPE(_Unwrapped, std::declval<Ptr>()._Unwrapped(), Ptr);
-    #endif
-
-template <typename T>
-constexpr T *to_address(T *p) noexcept {
-    static_assert(!std::is_function_v<T>, "T cannot be a function.");
-    return p;
-}
-
-/**
- * @details If std::pointer_traits<remove_cvref_t<Ptr>>::to_address(p) is valid,
- * return std::pointer_traits<remove_cvref_t<Ptr>>::to_address(p), otherwise
- * return to_address(p.operator->()).
- */
-template <typename Ptr>
-constexpr auto to_address(const Ptr &p) noexcept {
-    if constexpr (has_pointer_traits_to_address_v<remove_cvref_t<Ptr>>) {
-        return std::pointer_traits<remove_cvref_t<Ptr>>::to_address(p);
-    }
-    #if defined(_MSC_VER)
-    else if constexpr (has__Unwrapped_v<remove_cvref_t<Ptr>>) {
-        return wjr::to_address(p._Unwrapped());
-    }
-    #endif
-    else {
-        return wjr::to_address(p.operator->());
-    }
-}
-#endif
 
 /**
  * @return to_address(p.base()).
@@ -166,7 +130,7 @@ WJR_CONST WJR_INTRINSIC_CONSTEXPR T fallback_byteswap(T x) noexcept {
 #if WJR_HAS_BUILTIN(BYTESWAP)
 
 template <typename T>
-WJR_CONST WJR_INTRINSIC_CONSTEXPR20 T builtin_byteswap(T x) noexcept {
+WJR_CONST WJR_INTRINSIC_CONSTEXPR T builtin_byteswap(T x) noexcept {
     constexpr auto digits = std::numeric_limits<T>::digits;
     auto val = static_cast<uint_t<digits>>(x);
     if constexpr (digits == 8) {
@@ -185,7 +149,7 @@ WJR_CONST WJR_INTRINSIC_CONSTEXPR20 T builtin_byteswap(T x) noexcept {
 #endif
 
 template <nonbool_unsigned_integral T>
-WJR_CONST WJR_INTRINSIC_CONSTEXPR20 T byteswap(T x) noexcept {
+WJR_CONST WJR_INTRINSIC_CONSTEXPR T byteswap(T x) noexcept {
 #if defined(__cpp_lib_byteswap) && __cpp_lib_byteswap >= 202110L
     static_assert(std::numeric_limits<T>::digits <= 64, "Unsupported bit width");
     return std::byteswap(x);

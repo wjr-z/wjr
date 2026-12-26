@@ -28,8 +28,7 @@
 #define WJR_SIMD_DEF_VAR 2
 // Use assembly.
 #define WJR_ASSEMBLY_DEF_VAR 3
-// Use C++ standard from newer standard. For example, maybe use bit_cast in
-// C++20, but use others in C++17.
+// An implementation provided by a newer standard library, e.g. C++23 std::byteswap.
 #define WJR_CPP_STANDARD_DEF_VAR 4
 #define WJR_GENERIC_DEF_VAR 5
 

@@ -33,7 +33,7 @@ class int128_t {
         return int128_t(bits, raw_bits_t{});
     }
 
-    static WJR_CONSTEXPR20 uint128_t magnitude(int128_t value) noexcept {
+    static constexpr uint128_t magnitude(int128_t value) noexcept {
         if (!value.is_negative()) {
             return value.m_bits;
         }
@@ -41,7 +41,7 @@ class int128_t {
         return uint128_t(0, 0) - value.m_bits;
     }
 
-    static WJR_CONSTEXPR20 int128_t apply_sign(uint128_t magnitude_value, bool negative) noexcept {
+    static constexpr int128_t apply_sign(uint128_t magnitude_value, bool negative) noexcept {
         if (negative) {
             magnitude_value = uint128_t(0, 0) - magnitude_value;
         }
@@ -92,94 +92,94 @@ public:
         return m_bits.high >= UINT64_C(0x8000000000000000);
     }
 
-    WJR_CONSTEXPR20 int128_t &operator+=(int128_t other) noexcept {
+    constexpr int128_t &operator+=(int128_t other) noexcept {
         m_bits += other.m_bits;
         return *this;
     }
 
     template <nonbool_integral T>
-    WJR_CONSTEXPR20 int128_t &operator+=(T value) noexcept {
+    constexpr int128_t &operator+=(T value) noexcept {
         return *this += int128_t(value);
     }
 
-    WJR_CONSTEXPR20 int128_t &operator+=(uint128_t value) noexcept {
+    constexpr int128_t &operator+=(uint128_t value) noexcept {
         m_bits += value;
         return *this;
     }
 
-    friend WJR_CONST WJR_CONSTEXPR20 int128_t operator+(int128_t lhs, int128_t rhs) noexcept {
+    friend WJR_CONST constexpr int128_t operator+(int128_t lhs, int128_t rhs) noexcept {
         return lhs += rhs;
     }
 
     template <nonbool_integral T>
-    friend WJR_CONST WJR_CONSTEXPR20 int128_t operator+(int128_t lhs, T rhs) noexcept {
+    friend WJR_CONST constexpr int128_t operator+(int128_t lhs, T rhs) noexcept {
         return lhs += int128_t(rhs);
     }
 
     template <nonbool_integral T>
-    friend WJR_CONST WJR_CONSTEXPR20 int128_t operator+(T lhs, int128_t rhs) noexcept {
+    friend WJR_CONST constexpr int128_t operator+(T lhs, int128_t rhs) noexcept {
         return rhs += int128_t(lhs);
     }
 
-    WJR_CONSTEXPR20 int128_t &operator-=(int128_t other) noexcept {
+    constexpr int128_t &operator-=(int128_t other) noexcept {
         m_bits -= other.m_bits;
         return *this;
     }
 
     template <nonbool_integral T>
-    WJR_CONSTEXPR20 int128_t &operator-=(T value) noexcept {
+    constexpr int128_t &operator-=(T value) noexcept {
         return *this -= int128_t(value);
     }
 
-    WJR_CONSTEXPR20 int128_t &operator-=(uint128_t value) noexcept {
+    constexpr int128_t &operator-=(uint128_t value) noexcept {
         m_bits -= value;
         return *this;
     }
 
-    friend WJR_CONST WJR_CONSTEXPR20 int128_t operator-(int128_t lhs, int128_t rhs) noexcept {
+    friend WJR_CONST constexpr int128_t operator-(int128_t lhs, int128_t rhs) noexcept {
         return lhs -= rhs;
     }
 
     template <nonbool_integral T>
-    friend WJR_CONST WJR_CONSTEXPR20 int128_t operator-(int128_t lhs, T rhs) noexcept {
+    friend WJR_CONST constexpr int128_t operator-(int128_t lhs, T rhs) noexcept {
         return lhs -= int128_t(rhs);
     }
 
     template <nonbool_integral T>
-    friend WJR_CONST WJR_CONSTEXPR20 int128_t operator-(T lhs, int128_t rhs) noexcept {
+    friend WJR_CONST constexpr int128_t operator-(T lhs, int128_t rhs) noexcept {
         return int128_t(lhs) -= rhs;
     }
 
-    friend WJR_CONST WJR_CONSTEXPR20 int128_t operator-(int128_t value) noexcept {
+    friend WJR_CONST constexpr int128_t operator-(int128_t value) noexcept {
         return from_bits(uint128_t(0, 0) - value.m_bits);
     }
 
-    WJR_CONSTEXPR20 int128_t &operator*=(int128_t other) noexcept {
+    constexpr int128_t &operator*=(int128_t other) noexcept {
         m_bits *= other.m_bits;
         return *this;
     }
 
     template <nonbool_integral T>
-    WJR_CONSTEXPR20 int128_t &operator*=(T value) noexcept {
+    constexpr int128_t &operator*=(T value) noexcept {
         return *this *= int128_t(value);
     }
 
-    WJR_CONSTEXPR20 int128_t &operator*=(uint128_t value) noexcept {
+    constexpr int128_t &operator*=(uint128_t value) noexcept {
         m_bits *= value;
         return *this;
     }
 
-    friend WJR_CONST WJR_CONSTEXPR20 int128_t operator*(int128_t lhs, int128_t rhs) noexcept {
+    friend WJR_CONST constexpr int128_t operator*(int128_t lhs, int128_t rhs) noexcept {
         return lhs *= rhs;
     }
 
     template <nonbool_integral T>
-    friend WJR_CONST WJR_CONSTEXPR20 int128_t operator*(int128_t lhs, T rhs) noexcept {
+    friend WJR_CONST constexpr int128_t operator*(int128_t lhs, T rhs) noexcept {
         return lhs *= int128_t(rhs);
     }
 
     template <nonbool_integral T>
-    friend WJR_CONST WJR_CONSTEXPR20 int128_t operator*(T lhs, int128_t rhs) noexcept {
+    friend WJR_CONST constexpr int128_t operator*(T lhs, int128_t rhs) noexcept {
         return rhs *= int128_t(lhs);
     }
 
@@ -240,15 +240,15 @@ public:
         return int128_t(lhs) % rhs;
     }
 
-    friend WJR_CONST WJR_CONSTEXPR20 bool operator==(int128_t lhs, int128_t rhs) noexcept {
+    friend WJR_CONST constexpr bool operator==(int128_t lhs, int128_t rhs) noexcept {
         return lhs.m_bits == rhs.m_bits;
     }
 
-    friend WJR_CONST WJR_CONSTEXPR20 bool operator!=(int128_t lhs, int128_t rhs) noexcept {
+    friend WJR_CONST constexpr bool operator!=(int128_t lhs, int128_t rhs) noexcept {
         return !(lhs == rhs);
     }
 
-    friend WJR_CONST WJR_CONSTEXPR20 bool operator<(int128_t lhs, int128_t rhs) noexcept {
+    friend WJR_CONST constexpr bool operator<(int128_t lhs, int128_t rhs) noexcept {
         if (lhs.is_negative() != rhs.is_negative()) {
             return lhs.is_negative();
         }
@@ -260,15 +260,15 @@ public:
         return lhs.m_bits < rhs.m_bits;
     }
 
-    friend WJR_CONST WJR_CONSTEXPR20 bool operator>(int128_t lhs, int128_t rhs) noexcept {
+    friend WJR_CONST constexpr bool operator>(int128_t lhs, int128_t rhs) noexcept {
         return rhs < lhs;
     }
 
-    friend WJR_CONST WJR_CONSTEXPR20 bool operator<=(int128_t lhs, int128_t rhs) noexcept {
+    friend WJR_CONST constexpr bool operator<=(int128_t lhs, int128_t rhs) noexcept {
         return !(rhs < lhs);
     }
 
-    friend WJR_CONST WJR_CONSTEXPR20 bool operator>=(int128_t lhs, int128_t rhs) noexcept {
+    friend WJR_CONST constexpr bool operator>=(int128_t lhs, int128_t rhs) noexcept {
         return !(lhs < rhs);
     }
 
@@ -360,15 +360,15 @@ public:
 
     constexpr int128_t operator+() const noexcept { return *this; }
 
-    WJR_CONSTEXPR20 int128_t &operator++() noexcept { return *this += 1; }
-    WJR_CONSTEXPR20 int128_t operator++(int) noexcept {
+    constexpr int128_t &operator++() noexcept { return *this += 1; }
+    constexpr int128_t operator++(int) noexcept {
         const auto value = *this;
         ++*this;
         return value;
     }
 
-    WJR_CONSTEXPR20 int128_t &operator--() noexcept { return *this -= 1; }
-    WJR_CONSTEXPR20 int128_t operator--(int) noexcept {
+    constexpr int128_t &operator--() noexcept { return *this -= 1; }
+    constexpr int128_t operator--(int) noexcept {
         const auto value = *this;
         --*this;
         return value;
