@@ -755,6 +755,15 @@ TEST(biginteger, pow) {
 #endif
 }
 
+#if WJR_HAS_BUILTIN(ASM_MUL_1) && WJR_HAS_FEATURE(GCC_STYLE_INLINE_ASM)
+static_assert([] {
+    uint64_t words[] = {UINT64_MAX, UINT64_MAX};
+    const auto carry = biginteger_detail::mul_1_short(words, words, 2, UINT64_MAX);
+    return carry == UINT64_MAX - 1 && words[0] == 1 && words[1] == UINT64_MAX &&
+           biginteger_detail::mul_1_short(words, words, 1, 3) == 0 && words[0] == 3;
+}());
+#endif
+
 TEST(biginteger, mul_1_fixed_limbs) {
     uint64_t shifted[] = {0, 5, UINT64_MAX};
     EXPECT_EQ(mul_1(shifted, shifted + 1, 2, 8), 7);

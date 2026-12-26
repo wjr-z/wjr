@@ -18,6 +18,28 @@
 #endif
 
 namespace wjr {
+
+namespace biginteger_detail {
+
+// Let the inliner budget the SIMD fill and shift separately from general multiplication.
+inline uint64_t mul_1_zero_or_pow2(uint64_t *dst, const uint64_t *src, size_t n,
+                                   uint64_t ml) noexcept {
+    if (ml == 1) {
+        if (src != dst) {
+            std::copy(src, src + n, dst);
+        }
+        return 0;
+    }
+    if (ml == 0) {
+        set_n(dst, 0, n);
+        return 0;
+    }
+
+    return lshift_n(dst, src, n, to_unsigned(ctz(ml)));
+}
+
+} // namespace biginteger_detail
+
 #if !WJR_HAS_BUILTIN(ASM_MUL_1)
 WJR_INTRINSIC_INLINE uint64_t fallback_mul_1(uint64_t *dst, const uint64_t *src, size_t n,
                                              uint64_t ml) noexcept {
@@ -44,22 +66,9 @@ WJR_INTRINSIC_INLINE uint64_t mul_1(uint64_t *dst, const uint64_t *src, size_t n
     WJR_ASSERT_ASSUME(n >= 1);
     WJR_ASSERT_L2(WJR_IS_SAME_OR_INCR_P(dst, n, src, n));
 
-    if WJR_BUILTIN_CONSTANT_CONSTEXPR (WJR_BUILTIN_CONSTANT_P_TRUE(ml == 1)) {
-        if (src != dst) {
-            std::copy(src, src + n, dst);
-        }
-
-        return 0;
-    }
-
     if WJR_BUILTIN_CONSTANT_CONSTEXPR (WJR_BUILTIN_CONSTANT_P_TRUE(is_zero_or_single_bit(ml))) {
-        if (ml == 0) {
-            set_n(dst, 0, n);
-            return 0;
-        }
-
-        const unsigned int c = to_unsigned(ctz(ml));
         if WJR_BUILTIN_CONSTANT_CONSTEXPR (WJR_BUILTIN_CONSTANT_P_TRUE(n == 2 && ml > 1)) {
+            const unsigned int c = to_unsigned(ctz(ml));
             // lshift_n writes backwards, but mul_1 permits dst == src - 1.
             const uint64_t lo = src[0];
             dst[0] = lo << c;
@@ -68,7 +77,7 @@ WJR_INTRINSIC_INLINE uint64_t mul_1(uint64_t *dst, const uint64_t *src, size_t n
             return hi >> (64 - c);
         }
 
-        return lshift_n(dst, src, n, c);
+        return biginteger_detail::mul_1_zero_or_pow2(dst, src, n, ml);
     }
 
 #if WJR_HAS_BUILTIN(ASM_MUL_1)
