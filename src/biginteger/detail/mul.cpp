@@ -267,9 +267,11 @@ void _mul_s_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, con
         // l = ceil(m/2), Toom-63 reserves 10*l with l = ceil(m/3).
         const bool use42 = m < toom42_to_toom63_mul_threshold;
         const size_t scratch = use42 ? 4 * ((m + 1) / 2) : 10 * ((m + 2) / 3);
-        // Only the high m limbs overlap the next product. Save them before
-        // multiplying directly into dst, then add them back with the carry.
-        uint64_t *overlap = _mul_s_allocate(stkal, m);
+
+        // Save the high m limbs before overwriting them with the next product.
+        // A second full block exists iff 2*(n-2*m) >= 5*m. Otherwise the
+        // overlap buffer can wait until the block workspace is released.
+        uint64_t *overlap = 2 * n >= 9 * m ? _mul_s_allocate(stkal, m) : nullptr;
         uint64_t cf = 0;
         {
             // Release the full-block workspace before the recursive tail product.
@@ -300,6 +302,9 @@ void _mul_s_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, con
             }
         }
 
+        if (overlap == nullptr) {
+            overlap = _mul_s_allocate(stkal, m);
+        }
         copy_restrict(dst, dst + m, overlap);
         if (n >= m) {
             mul_s(dst, src0, n, src1, m);

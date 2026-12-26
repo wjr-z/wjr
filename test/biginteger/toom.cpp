@@ -127,7 +127,7 @@ TEST(biginteger, blocked_product_overlap) {
 
         const size_t start = (5 * m + 1) / 2;
         for (size_t n : {start, 3 * m - 1, 3 * m, 3 * m + 1, start + 2 * m - 1, start + 2 * m,
-                         start + 4 * m, 9 * m + 1}) {
+                         start + 2 * m + 1, 5 * m - 1, 5 * m, start + 4 * m, 9 * m + 1}) {
             SCOPED_TRACE(testing::Message() << n << " x " << m);
             std::vector<uint64_t> x(n, UINT64_MAX), y(m, UINT64_MAX);
             std::vector<uint64_t> actual(n + m + 2, guard), expected(n + m);
