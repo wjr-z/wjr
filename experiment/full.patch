@@ -1,0 +1,34 @@
+--- a/include/wjr/biginteger/detail/sub.hpp
++++ b/include/wjr/biginteger/detail/sub.hpp
+@@ -201,26 +201,11 @@
+ 
+     WJR_ASSUME(idx >= 1);
+ 
+-    uint64_t hi;
+-    WJR_ASSUME(src0[idx - 1] != src1[idx - 1]);
+-    const bool overflow = sub_overflow(src0[idx - 1], src1[idx - 1], hi);
+-
+-    if (overflow) {
+-        std::swap(src0, src1);
+-        hi = -hi;
+-    }
+-
+-    do {
+-        if (WJR_UNLIKELY(idx == 1)) {
+-            dst[0] = hi;
+-            break;
+-        }
+-
+-        hi -= subc_n(dst, src0, src1, idx - 1);
+-        dst[idx - 1] = hi;
+-    } while (0);
+-
+-    return overflow ? -1 : 1;
++    // The highest unequal limb determines the sign. Keep the entire
++    // borrow chain in subc_n, including that limb.
++    const bool negative = src0[idx - 1] < src1[idx - 1];
++    (void)subc_n(dst, negative ? src1 : src0, negative ? src0 : src1, idx);
++    return negative ? -1 : 1;
+ }
+ 
+ WJR_INTRINSIC_CONSTEXPR ssize_t abs_subc_n_pos(uint64_t *dst, const uint64_t *src0,

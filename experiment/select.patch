@@ -1,0 +1,29 @@
+--- a/include/wjr/biginteger/detail/sub.hpp
++++ b/include/wjr/biginteger/detail/sub.hpp
+@@ -205,21 +205,11 @@
+     WJR_ASSUME(src0[idx - 1] != src1[idx - 1]);
+     const bool overflow = sub_overflow(src0[idx - 1], src1[idx - 1], hi);
+ 
+-    if (overflow) {
+-        std::swap(src0, src1);
+-        hi = -hi;
+-    }
+-
+-    do {
+-        if (WJR_UNLIKELY(idx == 1)) {
+-            dst[0] = hi;
+-            break;
+-        }
+-
+-        hi -= subc_n(dst, src0, src1, idx - 1);
+-        dst[idx - 1] = hi;
+-    } while (0);
+-
++    hi = overflow ? -hi : hi;
++    if (WJR_LIKELY(idx != 1)) {
++        hi -= subc_n(dst, overflow ? src1 : src0, overflow ? src0 : src1, idx - 1);
++    }
++    dst[idx - 1] = hi;
+     return overflow ? -1 : 1;
+ }
+ 
