@@ -54,7 +54,56 @@ def trial(only56):
 """+t[b:]
   v=v[:i]+t+v[j:]
  return v
-for variant,code,top in [('orig',mul,base),('direct',mul,trial(False)),('reuse',mul,trial(True))]:
+
+probe="""
+namespace wjr {
+extern "C" void NAME(uint64_t*d,uint64_t*t,const uint64_t*w,size_t l,size_t r,size_t k,unsigned e,uint64_t*c){
+ if(k==3){
+  toom_eval_opposite_exp_args_k3 a(d+7*l,t+9*l,d+l,w,l,r,e);
+  c[2]=toom_eval_opposite_2_exp(a);c[0]=a.cf[0_zu];c[1]=a.cf[1_zu];
+ }else{
+  toom_eval_opposite_exp_args a(d,t+8*l,d+l,w,l,r,k,e);
+  c[2]=toom_eval_opposite_2_exp(a);c[0]=a.cf[0_zu];c[1]=a.cf[1_zu];
+ }
+}
+}
+"""
+bench=P("odd.cpp").read_text().split("    F *f[]")[0].replace("using F = void(U *, const U *, size_t, const U *, size_t, int);","using F = void(U*,U*,const U*,size_t,size_t,size_t,unsigned,U*);").replace("orig, direct, reuse","baseline_eval, dynamic_eval")+r"""
+ F*f[]={baseline_eval,dynamic_eval};
+ puts("l,r,k,e,batch,orig,dyn");
+ for(int l:{52,64,86,128,167,209,256,320,512,800}){
+  std::vector<U> d(8*l),t(10*l),w(6*l),ref;
+  for(int r:{l,l*2/3}) for(int k:{3,5,6}){
+   for(int pat=0;pat<10;pat++){
+    for(auto&x:w)x=pat==0?0:pat==1?~U(0):rng();
+    for(unsigned e:{0,1})for(int j:{0,1}){
+     U c[3];std::fill(d.begin(),d.end(),71);std::fill(t.begin(),t.end(),71);
+     f[j](d.data(),t.data(),w.data(),l,r,k,e,c);
+     auto a=d.data()+(k==3?7:0)*l,b=t.data()+(k==3?9:8)*l;
+     std::vector<U> v(a,a+l);v.insert(v.end(),b,b+l);v.insert(v.end(),c,c+3);
+     if(!j)ref=v;else if(ref!=v)return 7;
+    }
+   }
+   for(int e:{0,1,2}){
+    int reps=240000/l;
+    for(int batch=-2;batch<19;batch++){
+     double tm[2];int first=rng()&1;
+     for(int j:{first,1-first}){
+      U c[3]; auto fn=f[j];auto st=std::chrono::steady_clock::now();
+      for(int i=0;i<reps;++i)fn(d.data(),t.data(),w.data(),l,r,k,e==2?i%2:e,c);
+      tm[j]=std::chrono::duration<double,std::nano>(std::chrono::steady_clock::now()-st).count()/reps;
+      sink=c[0];
+     }
+     if(batch>=0)printf("%d,%d,%d,%d,%d,%.5f,%.5f\n",l,r,k,e,batch,tm[0],tm[1]);
+    }
+   }
+  }
+ }
+}
+"""
+(out/'eval.cpp').write_text(bench)
+for variant,code,top in [('orig',mul,base),('direct',mul,trial(False))]:
+ top+=probe.replace('NAME','baseline_eval' if variant=='orig' else 'dynamic_eval')
  prefix='' if variant=='orig' else ''.join(f'#define {x} {variant}_{x}\n' for x in sorted(names))
  for label,body in [('mul',code+wrap.replace('NAME',variant)),('toom',top)]:
   path=out/(variant+label+'.cpp')
@@ -69,5 +118,5 @@ def compile(p):
 with cf.ThreadPoolExecutor(5 if win else 3) as pool:list(pool.map(compile,files))
 for i,fl in enumerate([files,files[::-1]]):
  exe=out/f'test{i}.exe'
- sp.check_call(opts+['odd.cpp']+[obj(p) for p in fl]+[lib,'-Wl,/OPT:REF' if ms else '-Wl,--gc-sections','-o',str(exe)])
+ sp.check_call(opts+[str(out/'eval.cpp')]+[obj(p) for p in fl]+[lib,'-Wl,/OPT:REF' if ms else '-Wl,--gc-sections','-o',str(exe)])
  with (out/f'ab{i}.csv').open('w') as f:sp.check_call([str(exe.resolve())],stdout=f)
