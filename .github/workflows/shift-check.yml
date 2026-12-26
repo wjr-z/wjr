@@ -1,4 +1,4 @@
-name: Temporary R08 streaming writes
+name: Temporary R08 funnel shifts
 on:
   push:
     branches: [experiment/r08-shift-windows]
@@ -10,6 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         cc: [g++-14, clang++-18]
+        sample: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
@@ -17,13 +18,27 @@ jobs:
       - working-directory: experiment
         run: |
           lscpu > cpu.txt
-          python3 stream.py .. ${{ matrix.cc }} out native nt > report.csv
           grep "Model name" cpu.txt
-          python3 tab.py report.csv
+          if ! grep -Eq "avx512_?vbmi2" cpu.txt; then
+            echo "No VBMI2 on this runner, no sample"
+            exit 0
+          fi
+          for cc in g++-14 clang++-18; do
+            if [ "${{ matrix.cc }}" != "$cc" ]; then continue; fi
+            python3 build.py .. "$cc" out native alignq funnel
+            for v in base alignq funnel; do
+              objdump -d -M intel out/$v.obj > $v.asm
+              grep -Eo 'valignq|vpsh[lr]dv?q|vpblendd|vpermq' $v.asm | sort | uniq -c || true
+            done
+            python3 analyze.py out
+            CHECK=1 python3 build.py .. "$cc" san native alignq funnel
+          done
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: stream-${{ matrix.cc }}
+          name: shifts-${{ matrix.cc }}-${{ matrix.sample }}
           retention-days: 7
           path: |
-            experiment/report.csv
+            experiment/out/*.csv
+            experiment/*.asm
             experiment/cpu.txt

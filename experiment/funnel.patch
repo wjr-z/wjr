@@ -1,0 +1,66 @@
+--- a/src/arch/x86/math/shift.cpp
++++ b/src/arch/x86/math/shift.cpp
+@@ -97,11 +97,19 @@
+     }
+ 
+     WJR_INTRINSIC_INLINE static __m256i mergel(__m256i lo, __m256i hi) noexcept {
++    #if WJR_HAS_SIMD(AVX512VL) && WJR_HAS_SIMD(AVX512F)
++        return _mm256_alignr_epi64(hi, lo, 1);
++    #else
+         return _mm256_permute4x64_epi64(_mm256_blend_epi32(lo, hi, 0b0000'0011), 0b00'11'10'01);
++    #endif
+     }
+ 
+     WJR_INTRINSIC_INLINE static __m256i merger(__m256i lo, __m256i hi) noexcept {
++    #if WJR_HAS_SIMD(AVX512VL) && WJR_HAS_SIMD(AVX512F)
++        return _mm256_alignr_epi64(hi, lo, 3);
++    #else
+         return _mm256_permute4x64_epi64(_mm256_blend_epi32(hi, lo, 0b1100'0000), 0b10'01'00'11);
++    #endif
+     }
+ };
+ 
+@@ -115,6 +123,13 @@
+ 
+ template <bool is_constant, typename T>
+ void large_builtin_lshift_n_impl(T *dst, const T *src, size_t n, unsigned int cl) noexcept {
++    #if WJR_HAS_SIMD(AVX512VL) && defined(__AVX512VBMI2__)
++    #define WJR_REGISTER_LSHIFT_N_IMPL(index, LAST, NOW)                                           \
++        do {                                                                                       \
++            LAST = simd_shift<simd>::mergel(NOW, LAST);                                            \
++            LAST = _mm256_shldv_epi64(LAST, NOW, _mm256_set1_epi64x(cl)); \
++        } while (0)
++    #else
+     #define WJR_REGISTER_LSHIFT_N_IMPL(index, LAST, NOW)                                           \
+         do {                                                                                       \
+             LAST = simd_shift<simd>::mergel(NOW, LAST);                                            \
+@@ -122,6 +137,7 @@
+             auto r1 = simd_shift<simd>::srl(NOW, z);                                               \
+             LAST = simd::Or(r0, r1);                                                               \
+         } while (0)
++    #endif
+ 
+     using simd = std::conditional_t<WJR_HAS_SIMD(AVX2), avx, sse>;
+     constexpr auto type_width = simd::width() / std::numeric_limits<T>::digits;
+@@ -218,6 +234,13 @@
+ template <bool is_constant, typename T>
+ WJR_ALL_NONNULL void large_builtin_rshift_n_impl(T *dst, const T *src, size_t n,
+                                                  unsigned int cl) noexcept {
++    #if WJR_HAS_SIMD(AVX512VL) && defined(__AVX512VBMI2__)
++    #define WJR_REGISTER_RSHIFT_N_IMPL(index, LAST, NOW)                                           \
++        do {                                                                                       \
++            LAST = simd_shift<simd>::merger(LAST, NOW);                                            \
++            LAST = _mm256_shrdv_epi64(LAST, NOW, _mm256_set1_epi64x(cl)); \
++        } while (0)
++    #else
+     #define WJR_REGISTER_RSHIFT_N_IMPL(index, LAST, NOW)                                           \
+         do {                                                                                       \
+             LAST = simd_shift<simd>::merger(LAST, NOW);                                            \
+@@ -225,6 +248,7 @@
+             auto r1 = simd_shift<simd>::sll(NOW, z);                                               \
+             LAST = simd::Or(r0, r1);                                                               \
+         } while (0)
++    #endif
+ 
+     using simd = std::conditional_t<WJR_HAS_SIMD(AVX2), avx, sse>;
+     constexpr auto type_width = simd::width() / std::numeric_limits<T>::digits;

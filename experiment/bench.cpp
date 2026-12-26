@@ -15,6 +15,8 @@
 using U = uint64_t;
 using F = U(U *, const U *, size_t, unsigned, U);
 #define DECL(x) extern "C" F x##ld, x##rd, x##lf, x##rf
+DECL(alignq);
+DECL(funnel);
 DECL(edge);
 DECL(peel);
 DECL(snap);
