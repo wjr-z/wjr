@@ -40,6 +40,9 @@ constexpr int checked_levels(int count) {
     WJR_ASSERT_ASSUME_L1(++count == 6, diagnostic());
     WJR_ASSERT_ASSUME_L2(++count == 7, diagnostic());
     WJR_ASSERT_ASSUME_L3(++count == 8, diagnostic());
+    WJR_CHECK(count == 8);
+    WJR_CHECK(count == 8, );
+    WJR_ASSERT_ASSUME_L0(count == 8);
     return count;
 }
 

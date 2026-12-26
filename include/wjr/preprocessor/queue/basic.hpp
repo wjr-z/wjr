@@ -12,11 +12,29 @@
 #define WJR_PP_QUEUE_POP_FRONT(queue) WJR_PP_QUEUE_POP_FRONT_I queue
 #define WJR_PP_QUEUE_POP_FRONT_I(x, ...) (__VA_ARGS__)
 
-#define WJR_PP_QUEUE_PUSH_FRONT(queue, ...) WJR_PP_QUEUE_PUSH_FRONT_I(queue, __VA_ARGS__)
+// () is the empty queue. Use (()) for a single parenthesized empty element.
+// Select before inserting a separator so stringification keeps the original spacing.
+#define WJR_PP_QUEUE_IF_NONEMPTY(...)                                                              \
+    WJR_PP_QUEUE_FRONT((__VA_OPT__(WJR_PP_QUEUE_INSERT, ) WJR_PP_QUEUE_SINGLE))
+#define WJR_PP_QUEUE_INSERT(op, queue, ...) op(queue, __VA_ARGS__)
+#define WJR_PP_QUEUE_SINGLE(op, queue, ...) (__VA_ARGS__)
+
+#define WJR_PP_QUEUE_PUSH_FRONT(queue, ...)                                                        \
+    WJR_PP_QUEUE_IF_NONEMPTY queue(WJR_PP_QUEUE_PUSH_FRONT_I, queue, __VA_ARGS__)
 #define WJR_PP_QUEUE_PUSH_FRONT_I(queue, ...) (__VA_ARGS__, WJR_PP_QUEUE_EXPAND(queue))
 
-#define WJR_PP_QUEUE_PUSH_BACK(queue, ...) WJR_PP_QUEUE_PUSH_BACK_I(queue, __VA_ARGS__)
+#define WJR_PP_QUEUE_PUSH_BACK(queue, ...)                                                         \
+    WJR_PP_QUEUE_IF_NONEMPTY queue(WJR_PP_QUEUE_PUSH_BACK_I, queue, __VA_ARGS__)
 #define WJR_PP_QUEUE_PUSH_BACK_I(queue, ...) (WJR_PP_QUEUE_EXPAND(queue), __VA_ARGS__)
+
+// Select the last reduction step from the remaining tokens. Counted operations
+// like recursive zip can also pass a state with no second operand.
+#define WJR_PP_QUEUE_CALL_SELECT(first, ...) WJR_PP_QUEUE_CALL_SELECT_I(__VA_ARGS__)
+#define WJR_PP_QUEUE_CALL_SELECT_I(second, ...)                                                    \
+    WJR_PP_QUEUE_FRONT((__VA_OPT__(WJR_PP_QUEUE_CALL_MORE, ) WJR_PP_QUEUE_CALL_LAST))
+#define WJR_PP_QUEUE_CALL_LAST(args, ...) (__VA_ARGS__)
+#define WJR_PP_QUEUE_CALL_MORE(args, ...)                                                          \
+    (__VA_ARGS__, WJR_PP_QUEUE_EXPAND(WJR_PP_QUEUE_POP_FRONT_N(args, 2)))
 
 #define WJR_PP_QUEUE_SIZE(queue) WJR_PP_QUEUE_SIZE_I(queue)
 #define WJR_PP_QUEUE_SIZE_I(queue) WJR_PP_ARGS_LEN queue

@@ -52,11 +52,11 @@
 #define WJR_PP_ESC_(M, x) M x
 #define WJR_PP_ESC_I(...) __VA_ARGS__
 
-// don't support 0 argument
+// Count 0..64 arguments after expansion. Parenthesized groups count as one.
 #define WJR_PP_ARGS_LEN(...) WJR_PP_ARGS_LEN_I(__VA_ARGS__)
 
 #define WJR_PP_ARGS_LEN_I(...)                                                                     \
-    WJR_PP_EXPAND(WJR_PP_ARGS_LEN_(0, ##__VA_ARGS__, WJR_PP_ARGS_LEN_RSEQ_N()))
+    WJR_PP_EXPAND(WJR_PP_ARGS_LEN_(0 __VA_OPT__(, ) __VA_ARGS__, WJR_PP_ARGS_LEN_RSEQ_N()))
 
 #define WJR_PP_ARGS_LEN_RSEQ_N()                                                                   \
     64, 63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, 52, 51, 50, 49, 48, 47, 46, 45, 44, 43, 42,    \
