@@ -1,0 +1,85 @@
+diff --git a/src/biginteger/detail/high-toom.cpp b/src/biginteger/detail/high-toom.cpp
+index caa06c85..40f18694 100644
+--- a/src/biginteger/detail/high-toom.cpp
++++ b/src/biginteger/detail/high-toom.cpp
+@@ -101,6 +101,44 @@ WJR_INTRINSIC_INLINE void _sqr(uint64_t *WJR_RESTRICT dst, const uint64_t *src,
+ } // namespace
+ 
+ namespace {
++#if defined(WJR_ARCH_X86_64) && WJR_HAS_FEATURE(GCC_STYLE_INLINE_ASM)
++WJR_INTRINSIC_INLINE uint64_t toom_divexact_step(uint64_t &state, uint64_t word,
++                                                 uint64_t multiplier) noexcept {
++    uint64_t hi, quotient;
++    const uint64_t lo = mul(word, multiplier, hi);
++    // Save the quotient before updating the state. MOV preserves the borrow from SUB.
++    asm("sub{q %[lo], %[state]| %[state], %[lo]}\n\t"
++        "mov{q %[state], %[q]| %[q], %[state]}\n\t"
++        "sbb{q %[hi], %[state]| %[state], %[hi]}"
++        : [state] "+&r"(state), [q] "=&r"(quotient)
++        : [lo] "r"(lo), [hi] "r"(hi)
++        : "cc");
++    return quotient;
++}
++#endif
++
++template <uint64_t C>
++WJR_INTRINSIC_INLINE void toom_divexact(uint64_t *words, size_t n, uint64_t carry) noexcept {
++#if defined(WJR_ARCH_X86_64) && WJR_HAS_FEATURE(GCC_STYLE_INLINE_ASM)
++    constexpr auto plan = _divexact_init<C>();
++    static_assert(plan.mode == 3);
++    if constexpr (plan.cl != 0) {
++        (void)rshift_n(words, words, n, plan.cl, carry);
++    }
++
++    // Both divisions propagate from low to high. Feed each intermediate
++    // quotient directly into the second division instead of storing it.
++    uint64_t first = 0, second = 0;
++    WJR_UNROLL(4)
++    for (size_t i = 0; i < n; ++i) {
++        const auto q = toom_divexact_step(first, words[i], UINT64_MAX / plan.p0);
++        words[i] = toom_divexact_step(second, q, UINT64_MAX / plan.p1);
++    }
++#else
++    divexact_byc(words, words, n, integral_constant<uint64_t, C>{}, carry);
++#endif
++}
++
+ void toom_interpolation_5p_s(uint64_t *WJR_RESTRICT dst, uint64_t *w1p, size_t l, size_t rn,
+                              size_t rm, toom_interpolation_5p_struct &&flag) noexcept {
+     /*
+@@ -482,7 +520,7 @@ void toom_interpolation_7p_s(uint64_t *WJR_RESTRICT dst, uint64_t *w1p, size_t l
+ 
+     //  W5 =(W5 - W3*8)/9
+     cf5 -= cf3 * 8 + submul_1(w5p, w3p, l * 2, 8);
+-    divexact_byc(w5p, w5p, l * 2, 9_u64, cf5);
++    toom_divexact<9>(w5p, l * 2, cf5);
+     cf5 /= 9;
+ 
+     //  W3 = W3 - W5
+@@ -764,7 +802,7 @@ void toom_interpolation_even_4_solve(uint64_t *w0p, uint64_t *w2p, uint64_t *w4p
+     cf6 -= cf4 + subc_n(w6p, w6p, w4p, n);
+ 
+     // W6 /= 45;
+-    divexact_byc(w6p, w6p, n, 45_u64, cf6);
++    toom_divexact<45>(w6p, n, cf6);
+     cf6 /= 45;
+ 
+     // W6 = W2 - W6;
+@@ -862,7 +900,7 @@ void toom_interpolation_opposite_4_solve(uint64_t *w1p, uint64_t *w3p, uint64_t
+     cf3 /= 3;
+ 
+     // W5 /= 36;
+-    divexact_byc(w5p, w5p, n, 36_u64, cf5);
++    toom_divexact<36>(w5p, n, cf5);
+     cf5 /= 36;
+ 
+     // W3 -= W5;
+@@ -1033,7 +1071,7 @@ void toom_interpolation_8p_s(uint64_t *WJR_RESTRICT dst, uint64_t *w1p, size_t l
+     cf3 -= cf5 + subc_n(w3p, w3p, w5p, l * 2);
+ 
+     // W3 /= 45;
+-    divexact_byc(w3p, w3p, l * 2, 45_u64, cf3);
++    toom_divexact<45>(w3p, l * 2, cf3);
+     cf3 /= 45;
+ 
+     // W5 /= 3;
