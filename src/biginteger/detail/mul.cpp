@@ -55,7 +55,23 @@ constexpr size_t toom2_sqr_itch(size_t n) noexcept {
     return toom2_itch<toom2_sqr_threshold, toom3_sqr_threshold>(n);
 }
 
-constexpr size_t toom33_s_itch(size_t m) noexcept { return m * 4 + (m / 2) + 64; }
+// Only w1 and w3 use scratch. For the longer operand n,
+// 4*ceil(n/3) <= 4*(n+2)/3 <= 11*(n+2)/8.
+constexpr size_t toom33_s_itch(size_t n) noexcept { return 11 * (n + 2) / 8; }
+
+constexpr size_t toom63_s_itch(size_t n, size_t m) noexcept {
+    return 10 * (n >= 2 * m ? (n + 5) / 6 : (m + 2) / 3);
+}
+
+constexpr size_t toom_rect_itch(size_t m) noexcept {
+    // Share one bound instead of allocating separately in every branch.
+    // Toom-32/42 use 4 blocks of at most ceil(5*m/8) limbs.
+    // Toom-43/53 use 6 blocks of ceil(max(n/p, m/3)) limbs. With 2*n < 3*m
+    // or 6*n < 11*m respectively, 6*ceil(n/p) is at most (9*m+15)/4
+    // or (11*m+23)/5. Both fit 5*m/2+4, as does 6*ceil(m/3).
+    return 2 * m + m / 2 + 4;
+}
+
 constexpr size_t toom33_n_itch(size_t m) noexcept { return m * 2 + 64; }
 
 constexpr size_t toom44_n_itch(size_t m) noexcept { return m * 2 + 64; }
@@ -251,61 +267,74 @@ void _mul_s_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, con
         // l = ceil(m/2), Toom-63 reserves 10*l with l = ceil(m/3).
         const bool use42 = m < toom42_to_toom63_mul_threshold;
         const size_t scratch = use42 ? 4 * ((m + 1) / 2) : 10 * ((m + 2) / 3);
-        // The tail uses its own scratch. Its product needs r+m limbs with 2*r < 5*m.
-        uint64_t *tmp = _mul_s_allocate(stkal, 4 * m);
-        uint64_t *stk = _mul_s_allocate(stkal, scratch);
 
-        if (use42) {
-            toom42_mul_s(dst, src0, 2 * m, src1, m, stk);
-        } else {
-            toom63_mul_s(dst, src0, 2 * m, src1, m, stk);
-        }
-
-        n -= 2 * m;
-        src0 += 2 * m;
-        dst += 2 * m;
-
+        // Save the high m limbs before overwriting them with the next product.
+        // A second full block exists iff 2*(n-2*m) >= 5*m. Otherwise the
+        // overlap buffer can wait until the block workspace is released.
+        uint64_t *overlap = 2 * n >= 9 * m ? _mul_s_allocate(stkal, m) : nullptr;
         uint64_t cf = 0;
+        {
+            // Release the full-block workspace before the recursive tail product.
+            auto blocks = stkal.make_scope();
+            uint64_t *stk = _mul_s_allocate(blocks, scratch);
 
-        while (2 * n >= 5 * m) {
             if (use42) {
-                toom42_mul_s(tmp, src0, 2 * m, src1, m, stk);
+                toom42_mul_s(dst, src0, 2 * m, src1, m, stk);
             } else {
-                toom63_mul_s(tmp, src0, 2 * m, src1, m, stk);
+                toom63_mul_s(dst, src0, 2 * m, src1, m, stk);
             }
 
             n -= 2 * m;
             src0 += 2 * m;
-
-            cf = addc_n(dst, dst, tmp, m, cf);
-            copy_restrict(tmp + m, tmp + 3 * m, dst + m);
-            cf = addc_1(dst + m, dst + m, 2 * m, 0, cf);
-
             dst += 2 * m;
+
+            while (2 * n >= 5 * m) {
+                copy_restrict(dst, dst + m, overlap);
+                if (use42) {
+                    toom42_mul_s(dst, src0, 2 * m, src1, m, stk);
+                } else {
+                    toom63_mul_s(dst, src0, 2 * m, src1, m, stk);
+                }
+                cf = addc_s(dst, dst, 3 * m, overlap, m, cf);
+                n -= 2 * m;
+                src0 += 2 * m;
+                dst += 2 * m;
+            }
         }
 
+        if (overlap == nullptr) {
+            overlap = _mul_s_allocate(stkal, m);
+        }
+        copy_restrict(dst, dst + m, overlap);
         if (n >= m) {
-            mul_s(tmp, src0, n, src1, m);
+            mul_s(dst, src0, n, src1, m);
         } else {
-            mul_s(tmp, src1, m, src0, n);
+            mul_s(dst, src1, m, src0, n);
         }
-
-        cf = addc_n(dst, dst, tmp, m, cf);
-        copy_restrict(tmp + m, tmp + m + n, dst + m);
-        cf = addc_1(dst + m, dst + m, n, 0, cf);
+        cf = addc_s(dst, dst, n + m, overlap, m, cf);
         WJR_ASSERT(cf == 0);
     } else {
-        uint64_t *stk = _mul_s_allocate(stkal, toom33_s_itch(m));
-
         if (6 * n < 7 * m) {
-            toom33_mul_s(dst, src0, n, src1, m, stk);
+            uint64_t *stk = _mul_s_allocate(stkal, toom33_s_itch(n));
+            return toom33_mul_s(dst, src0, n, src1, m, stk);
+        }
+
+        const bool wide = 6 * n >= 11 * m;
+        if (wide && m >= toom42_to_toom63_mul_threshold) {
+            uint64_t *stk = _mul_s_allocate(stkal, toom63_s_itch(n, m));
+            return toom63_mul_s(dst, src0, n, src1, m, stk);
+        }
+
+        uint64_t *stk = _mul_s_allocate(stkal, toom_rect_itch(m));
+        if (wide) {
+            toom42_mul_s(dst, src0, n, src1, m, stk);
         } else if (2 * n < 3 * m) {
             if (m < toom32_to_toom43_mul_threshold) {
                 toom32_mul_s(dst, src0, n, src1, m, stk);
             } else {
                 toom43_mul_s(dst, src0, n, src1, m, stk);
             }
-        } else if (6 * n < 11 * m) {
+        } else {
             if (4 * n < 7 * m) {
                 if (m < toom32_to_toom53_mul_threshold) {
                     toom32_mul_s(dst, src0, n, src1, m, stk);
@@ -318,12 +347,6 @@ void _mul_s_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, con
                 } else {
                     toom53_mul_s(dst, src0, n, src1, m, stk);
                 }
-            }
-        } else {
-            if (m < toom42_to_toom63_mul_threshold) {
-                toom42_mul_s(dst, src0, n, src1, m, stk);
-            } else {
-                toom63_mul_s(dst, src0, n, src1, m, stk);
             }
         }
     }
