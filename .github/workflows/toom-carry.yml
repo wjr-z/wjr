@@ -1,0 +1,36 @@
+name: Temporary Toom-2 carry check
+on:
+  push:
+    branches: [experiment/toom2-carry-cancellation]
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      matrix:
+        include:
+          - {cc: g++-14, tag: g}
+          - {cc: clang++-18, tag: c}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+      - working-directory: experiment
+        run: |
+          sudo apt-get install -y libgtest-dev
+          lscpu > cpu.txt
+          git clone -q --depth 1 -b v0.10.1 https://github.com/google/cpu_features.git cpu
+          cmake -S cpu -B cpubuild -G Ninja -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build cpubuild --target cpu_features
+          python3 run.py ${{ matrix.tag }} ${{ matrix.cc }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: toom-${{ matrix.tag }}
+          retention-days: 7
+          path: |
+            experiment/*.csv
+            experiment/cpu.txt
+            experiment/*rect4/*.log
