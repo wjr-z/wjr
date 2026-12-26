@@ -1,3 +1,5 @@
+#include <bit>
+
 #include <wjr/memory/copy.hpp>
 #include <wjr/memory/stack_allocator.hpp>
 
@@ -23,7 +25,29 @@ inline constexpr size_t toom5_sqr_threshold = WJR_TOOM5_SQR_THRESHOLD;
 // todo: itch ...
 
 constexpr size_t toom22_s_itch(size_t m) noexcept { return m * 4 + (m / 2) + 64; }
-constexpr size_t toom22_n_itch(size_t n) noexcept { return n * 2 + 64; }
+
+// After d splits, ceil(n / 2^d) < Threshold iff (n - 1) / (Threshold - 1)
+// is less than 2^d. The depth is at most the number of bits in size_t.
+template <size_t Threshold>
+consteval size_t toom2_depth(size_t n) noexcept {
+    static_assert(Threshold >= 2, "Karatsuba must stop before splitting a single limb");
+    return n == 0 ? 0 : std::bit_width((n - 1) / (Threshold - 1));
+}
+
+// Exact scratch: S(n) = 0 below Threshold, otherwise 2*l + S(l),
+// l = ceil(n/2). The three products reuse the same child scratch.
+// Use 2*n + a compile-time offset to avoid walking the recursion at run time.
+template <size_t Threshold, size_t Next>
+constexpr size_t toom2_itch(size_t n) noexcept {
+    if constexpr (Next <= Threshold) {
+        return 0; // Empty dispatch interval.
+    } else {
+        constexpr auto depth = toom2_depth<Threshold>(Next - 1);
+        // At the last split x >= Threshold, the unused part of 2*x is
+        // 2*floor(x/2). Each earlier odd split costs at most two limbs.
+        return 2 * n + 2 * (depth - 1) - 2 * (Threshold / 2);
+    }
+}
 
 constexpr size_t toom33_s_itch(size_t m) noexcept { return m * 4 + (m / 2) + 64; }
 constexpr size_t toom33_n_itch(size_t m) noexcept { return m * 2 + 64; }
@@ -43,7 +67,7 @@ WJR_INTRINSIC_INLINE uint64_t *_mul_s_allocate(T &al, WJR_MAYBE_UNUSED size_t n)
 
 WJR_INTRINSIC_INLINE void _inline_mul_n_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0,
                                              const uint64_t *src1, size_t n,
-                                             uint64_t *mal) noexcept {
+                                             uint64_t *stk) noexcept {
     WJR_ASSERT_ASSUME(n >= 1);
     WJR_ASSERT_L2(WJR_IS_SEPARATE_P(dst, n * 2, src0, n));
     WJR_ASSERT_L2(WJR_IS_SEPARATE_P(dst, n * 2, src1, n));
@@ -52,12 +76,11 @@ WJR_INTRINSIC_INLINE void _inline_mul_n_impl(uint64_t *WJR_RESTRICT dst, const u
         return basecase_mul_s(dst, src0, n, src1, n);
     }
 
-    uint64_t *stk = _mul_s_allocate(mal, toom22_n_itch(n));
     return toom22_mul_s(dst, src0, n, src1, n, stk);
 }
 
 WJR_INTRINSIC_INLINE void _inline_sqr_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src,
-                                           size_t n, uint64_t *mal) noexcept {
+                                           size_t n, uint64_t *stk) noexcept {
     WJR_ASSERT_ASSUME(n >= 1);
     WJR_ASSERT_L2(WJR_IS_SEPARATE_P(dst, n * 2, src, n));
 
@@ -65,7 +88,6 @@ WJR_INTRINSIC_INLINE void _inline_sqr_impl(uint64_t *WJR_RESTRICT dst, const uin
         return basecase_sqr(dst, src, n);
     }
 
-    uint64_t *stk = _mul_s_allocate(mal, toom22_n_itch(n));
     return toom2_sqr(dst, src, n, stk);
 }
 
@@ -355,7 +377,8 @@ void _mul_n_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, const uint64_
     unique_stack_allocator stkal;
 
     if (n < toom33_mul_threshold) {
-        uint64_t *stk = _mul_s_allocate(stkal, toom22_n_itch(n));
+        uint64_t *stk =
+            stkal.allocate<uint64_t>(toom2_itch<toom22_mul_threshold, toom33_mul_threshold>(n));
         return toom22_mul_s(dst, src0, n, src1, n, stk);
     }
 
@@ -388,7 +411,8 @@ void _sqr_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src, size_t n) noexce
     unique_stack_allocator stkal;
 
     if (n < toom3_sqr_threshold) {
-        uint64_t *stk = _mul_s_allocate(stkal, toom22_n_itch(n));
+        uint64_t *stk =
+            stkal.allocate<uint64_t>(toom2_itch<toom2_sqr_threshold, toom3_sqr_threshold>(n));
         return toom2_sqr(dst, src, n, stk);
     }
 

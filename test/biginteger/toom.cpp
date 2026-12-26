@@ -36,4 +36,26 @@ TEST(biginteger, toom5_scratch_boundary) {
     }
 }
 
+TEST(biginteger, karatsuba_balanced_scratch) {
+    std::mt19937_64 rng(22034);
+    for (bool square : {false, true}) {
+        const size_t first = square ? WJR_TOOM2_SQR_THRESHOLD : WJR_TOOM22_MUL_THRESHOLD;
+        const size_t last = square ? WJR_TOOM3_SQR_THRESHOLD : WJR_TOOM33_MUL_THRESHOLD;
+        for (size_t n = first; n < last; ++n) {
+            SCOPED_TRACE(testing::Message() << n << " square=" << square);
+            std::vector<uint64_t> x(n), y(n), actual(2 * n), expected(2 * n);
+            std::generate(x.begin(), x.end(), [&] { return rng(); });
+            std::generate(y.begin(), y.end(), [&] { return rng(); });
+            if (square) {
+                sqr(actual.data(), x.data(), n);
+                basecase_sqr(expected.data(), x.data(), n);
+            } else {
+                mul_n(actual.data(), x.data(), y.data(), n);
+                basecase_mul_s(expected.data(), x.data(), n, y.data(), n);
+            }
+            ASSERT_EQ(actual, expected);
+        }
+    }
+}
+
 } // namespace
