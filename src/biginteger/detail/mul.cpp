@@ -26,7 +26,10 @@ constexpr size_t toom22_s_itch(size_t m) noexcept { return m * 4 + (m / 2) + 64;
 constexpr size_t toom22_n_itch(size_t n) noexcept { return n * 2 + 64; }
 
 constexpr size_t toom33_s_itch(size_t m) noexcept { return m * 4 + (m / 2) + 64; }
-constexpr size_t toom33_n_itch(size_t m) noexcept { return m * 2 + 64; }
+
+// Balanced Toom-3 needs 4*ceil(n/3) limbs for w1 and w3. Children allocate separately.
+// For n >= 4, 4*(n+2)/3 <= 3*n/2+2. Round down the bound to avoid division by three.
+constexpr size_t toom33_n_itch(size_t n) noexcept { return n + n / 2 + 2; }
 
 constexpr size_t toom44_n_itch(size_t m) noexcept { return m * 2 + 64; }
 
