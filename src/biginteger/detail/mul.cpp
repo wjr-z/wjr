@@ -55,10 +55,6 @@ constexpr size_t toom2_sqr_itch(size_t n) noexcept {
     return toom2_itch<toom2_sqr_threshold, toom3_sqr_threshold>(n);
 }
 
-// Only w1 and w3 use scratch. For the longer operand n,
-// 4*ceil(n/3) <= 4*(n+2)/3 <= 11*(n+2)/8.
-constexpr size_t toom33_s_itch(size_t n) noexcept { return 11 * (n + 2) / 8; }
-
 constexpr size_t toom63_s_itch(size_t n, size_t m) noexcept {
     return 10 * (n >= 2 * m ? (n + 5) / 6 : (m + 2) / 3);
 }
@@ -72,11 +68,20 @@ constexpr size_t toom_rect_itch(size_t m) noexcept {
     return 2 * m + m / 2 + 4;
 }
 
-constexpr size_t toom33_n_itch(size_t m) noexcept { return m * 2 + 64; }
+// Toom-3 uses scratch only for w1 and w3, each with 2*ceil(n/3) limbs,
+// where n is the length of the longer operand.
+// Children allocate separately. Since 4*ceil(n/3) <= 4*(n+2)/3 <= 11*(n+2)/8,
+// truncating the shift-based bound still covers both buffers.
+constexpr size_t toom33_n_itch(size_t n) noexcept { return 11 * (n + 2) / 8; }
 
-constexpr size_t toom44_n_itch(size_t m) noexcept { return m * 2 + 64; }
+// Toom-4 splits the longer operand n, even for unequal products. Only w1, w3
+// and w5 use scratch (2*l limbs each). Recursive calls allocate separately.
+constexpr size_t toom44_n_itch(size_t n) noexcept { return 6 * ((n + 3) / 4); }
 
-constexpr size_t toom55_n_itch(size_t m) noexcept { return m * 3 + (m / 2) + 32; }
+// Split the longer operand into blocks of l = ceil(n/5). The four odd
+// products occupy 8*l limbs. Evaluation (t1, t2) and nine-point interpolation
+// (tmp) share the last 2*l limbs. Recursive products allocate separately.
+constexpr size_t toom55_n_itch(size_t n) noexcept { return 10 * ((n + 4) / 5); }
 
 template <typename T>
 WJR_INTRINSIC_INLINE uint64_t *_mul_s_allocate(T &al, WJR_MAYBE_UNUSED size_t n) noexcept {
@@ -246,7 +251,7 @@ void _mul_s_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, con
             if (!toom44_ok(n, m))
                 break;
 
-            uint64_t *stk = _mul_s_allocate(stkal, toom44_n_itch(m));
+            uint64_t *stk = _mul_s_allocate(stkal, toom44_n_itch(n));
             toom44_mul_s(dst, src0, n, src1, m, stk);
             return;
         }
@@ -257,7 +262,7 @@ void _mul_s_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, con
         if (!toom55_ok(n, m))
             break;
 
-        uint64_t *stk = _mul_s_allocate(stkal, toom55_n_itch(m));
+        uint64_t *stk = _mul_s_allocate(stkal, toom55_n_itch(n));
         toom55_mul_s(dst, src0, n, src1, m, stk);
         return;
     } while (0);
@@ -315,7 +320,7 @@ void _mul_s_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, con
         WJR_ASSERT(cf == 0);
     } else {
         if (6 * n < 7 * m) {
-            uint64_t *stk = _mul_s_allocate(stkal, toom33_s_itch(n));
+            uint64_t *stk = _mul_s_allocate(stkal, toom33_n_itch(n));
             return toom33_mul_s(dst, src0, n, src1, m, stk);
         }
 
