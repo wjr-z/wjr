@@ -1,6 +1,42 @@
+#include <bit>
+
 #include <wjr/biginteger/detail/mul.hpp>
 
 namespace wjr {
+
+namespace {
+
+// The three products share a tail: S(n) = 2*l + S(l), l = ceil(n/2),
+// with S(n) = 0 below Threshold. Bound S by 2*n plus a constant.
+template <size_t Threshold, size_t Next>
+constexpr size_t toom2_itch(size_t n) noexcept {
+    if constexpr (Next <= Threshold) {
+        return 0; // Empty dispatch interval.
+    } else {
+        static_assert(Threshold >= 2, "Karatsuba must stop before splitting a single limb");
+        // Split d+1 occurs iff n-1 >= (Threshold-1)*2^d. Maximize at n = Next-1.
+        constexpr size_t depth = std::bit_width((Next - 2) / (Threshold - 1));
+        // Each earlier odd split costs two limbs. The last saves 2*floor(Threshold/2)
+        // or more. Equality holds at n = 1 + (Threshold-1)*2^(depth-1).
+        return 2 * n + 2 * (depth - 1) - 2 * (Threshold / 2);
+    }
+}
+
+// Other Toom kernels pass a cursor past their interpolation buffers. Only this
+// distinct type denotes writable storage for a balanced Karatsuba child.
+struct karatsuba_scratch {
+    uint64_t *data;
+};
+
+template <size_t Threshold, size_t Next>
+karatsuba_scratch child_scratch(unique_stack_allocator &arena, size_t n) noexcept {
+    if (n < Threshold || n >= Next) {
+        return {nullptr};
+    }
+    return {arena.allocate<uint64_t>(toom2_itch<Threshold, Next>(n))};
+}
+
+} // namespace
 
 template <uint64_t maxn = UINT64_MAX>
 WJR_INTRINSIC_INLINE uint64_t try_addmul_1(WJR_MAYBE_UNUSED uint64_t *dst,
@@ -62,9 +98,17 @@ WJR_INTRINSIC_INLINE void _mul_n(uint64_t *WJR_RESTRICT dst, const uint64_t *src
     mul_n(dst, src0, src1, n);
 }
 
-template <uint64_t m0 = UINT64_MAX, uint64_t m1 = UINT64_MAX>
 WJR_INTRINSIC_INLINE void _mul_n(uint64_t *WJR_RESTRICT dst, const uint64_t *src0,
-                                 const uint64_t *src1, size_t n, uint64_t *stk, uint64_t &c_out,
+                                 const uint64_t *src1, size_t n, karatsuba_scratch work) noexcept {
+    if (work.data) {
+        return toom22_mul_s(dst, src0, n, src1, n, work.data);
+    }
+    mul_n(dst, src0, src1, n);
+}
+
+template <uint64_t m0 = UINT64_MAX, uint64_t m1 = UINT64_MAX, typename Scratch>
+WJR_INTRINSIC_INLINE void _mul_n(uint64_t *WJR_RESTRICT dst, const uint64_t *src0,
+                                 const uint64_t *src1, size_t n, Scratch stk, uint64_t &c_out,
                                  uint64_t cf0, uint64_t cf1) noexcept {
     WJR_ASSERT_ASSUME(cf0 <= m0);
     WJR_ASSERT_ASSUME(cf1 <= m1);

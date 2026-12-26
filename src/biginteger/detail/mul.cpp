@@ -1,5 +1,3 @@
-#include <bit>
-
 #include <wjr/memory/copy.hpp>
 #include <wjr/memory/stack_allocator.hpp>
 
@@ -30,22 +28,6 @@ inline constexpr size_t toom5_sqr_threshold = WJR_TOOM5_SQR_THRESHOLD;
 // 2*l + 3*(m-l) + 2 <= 3*m+2. Balanced children need S(l) <= 8*l/3
 // (check l <= 6, then induct), so 2*l + S(l) <= 3*m+2 as well.
 constexpr size_t toom22_s_itch(size_t m) noexcept { return 3 * m + 2; }
-
-// The three products share a tail: S(n) = 2*l + S(l), l = ceil(n/2),
-// with S(n) = 0 below Threshold. Bound S by 2*n plus a constant.
-template <size_t Threshold, size_t Next>
-constexpr size_t toom2_itch(size_t n) noexcept {
-    if constexpr (Next <= Threshold) {
-        return 0; // Empty dispatch interval.
-    } else {
-        static_assert(Threshold >= 2, "Karatsuba must stop before splitting a single limb");
-        // Split d+1 occurs iff n-1 >= (Threshold-1)*2^d. Maximize at n = Next-1.
-        constexpr size_t depth = std::bit_width((Next - 2) / (Threshold - 1));
-        // Each earlier odd split costs two limbs. The last saves 2*floor(Threshold/2)
-        // or more. Equality holds at n = 1 + (Threshold-1)*2^(depth-1).
-        return 2 * n + 2 * (depth - 1) - 2 * (Threshold / 2);
-    }
-}
 
 constexpr size_t toom22_n_itch(size_t n) noexcept {
     return toom2_itch<toom22_mul_threshold, toom33_mul_threshold>(n);

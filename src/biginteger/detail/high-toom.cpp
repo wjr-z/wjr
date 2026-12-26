@@ -79,9 +79,17 @@ WJR_INTRINSIC_INLINE void _sqr(uint64_t *WJR_RESTRICT dst, const uint64_t *src, 
     sqr(dst, src, n);
 }
 
-template <uint64_t m = UINT64_MAX>
 WJR_INTRINSIC_INLINE void _sqr(uint64_t *WJR_RESTRICT dst, const uint64_t *src, size_t n,
-                               uint64_t *stk, uint64_t &c_out, uint64_t cf) noexcept {
+                               karatsuba_scratch work) noexcept {
+    if (work.data) {
+        return toom2_sqr(dst, src, n, work.data);
+    }
+    sqr(dst, src, n);
+}
+
+template <uint64_t m = UINT64_MAX, typename Scratch>
+WJR_INTRINSIC_INLINE void _sqr(uint64_t *WJR_RESTRICT dst, const uint64_t *src, size_t n,
+                               Scratch stk, uint64_t &c_out, uint64_t cf) noexcept {
     WJR_ASSERT_ASSUME(cf <= m);
 
     _sqr(dst, src, n, stk);
@@ -1415,8 +1423,6 @@ void toom33_mul_s(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, co
     auto *const w3p = w1p + l * 2;
     auto *const w4p = w0p + l * 4;
 
-    stk += l * 4;
-
     uint64_t cf0 = 0, cf1 = 0, cf2 = 0, cf3 = 0, cf4 = 0;
     bool neg2 = false, neg3 = false;
 
@@ -1441,31 +1447,46 @@ void toom33_mul_s(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, co
     cf4 += addc_n(w4p, w4p, v1p, l);
     WJR_ASSERT(cf4 <= 2);
 
-    // W1 = W3 * W2 : f(-1)
-    neg2 ^= neg3;
-    _mul_n<1, 1>(w1p, w3p, w2p, l, stk, cf1, cf3, cf2);
+    {
+        // Four sequential l-limb products can share one Karatsuba workspace.
+        unique_stack_allocator arena;
+        const auto work =
+            child_scratch<WJR_TOOM22_MUL_THRESHOLD, WJR_TOOM33_MUL_THRESHOLD>(arena, l);
+        // W1 = W3 * W2 : f(-1)
+        neg2 ^= neg3;
+        _mul_n<1, 1>(w1p, w3p, w2p, l, work, cf1, cf3, cf2);
 
-    // W2 = W0 * W4 : (non-negative) f(1)
-    _mul_n<2, 2>(w2p, w0p, w4p, l, stk, cf2, cf0, cf4);
+        // W2 = W0 * W4 : (non-negative) f(1)
+        _mul_n<2, 2>(w2p, w0p, w4p, l, work, cf2, cf0, cf4);
 
-    // W0 = (W0 + U2) << 1 - U0 : (non-negative) u(2)
-    cf0 += addc_s(w0p, w0p, l, u2p, rn);
-    cf0 += cf0 + rsblsh_n(w0p, u0p, w0p, l, 1);
-    WJR_ASSERT(cf0 <= 6);
+        // W0 = (W0 + U2) << 1 - U0 : (non-negative) u(2)
+        cf0 += addc_s(w0p, w0p, l, u2p, rn);
+        cf0 += cf0 + rsblsh_n(w0p, u0p, w0p, l, 1);
+        WJR_ASSERT(cf0 <= 6);
 
-    // W4 = (W4 + V2) << 1 - V0 : (non-negative) v(2)
-    cf4 += addc_s(w4p, w4p, l, v2p, rm);
-    cf4 += cf4 + rsblsh_n(w4p, v0p, w4p, l, 1);
-    WJR_ASSERT(cf4 <= 6);
+        // W4 = (W4 + V2) << 1 - V0 : (non-negative) v(2)
+        cf4 += addc_s(w4p, w4p, l, v2p, rm);
+        cf4 += cf4 + rsblsh_n(w4p, v0p, w4p, l, 1);
+        WJR_ASSERT(cf4 <= 6);
 
-    // W3 = W0 * W4 : (non-negative) f(2)
-    _mul_n(w3p, w0p, w4p, l, stk, cf3, cf0, cf4);
+        // W3 = W0 * W4 : (non-negative) f(2)
+        _mul_n(w3p, w0p, w4p, l, work, cf3, cf0, cf4);
 
-    // W0 = U0 * V0 : (non-negative) f(0) = r0
-    _mul_n(w0p, u0p, v0p, l, stk);
+        // W0 = U0 * V0 : (non-negative) f(0) = r0
+        _mul_n(w0p, u0p, v0p, l, work);
 
-    // W4 = U2 * V2 : (non-negative) f(inf) = r4
-    mul_s(w4p, u2p, rn, v2p, rm);
+        // f(infinity) fits the same monotone bound since rn <= l.
+        if (work.data && rn == rm && rn >= WJR_TOOM22_MUL_THRESHOLD) {
+            toom22_mul_s(w4p, u2p, rn, v2p, rm, work.data);
+        } else if (rn == rm) {
+            mul_n(w4p, u2p, v2p, rn);
+        }
+    }
+
+    // Release the balanced workspace before dispatching an unequal top product.
+    if (rn != rm) {
+        mul_s(w4p, u2p, rn, v2p, rm);
+    }
 
     return toom_interpolation_5p_s(dst, w1p, l, rn, rm,
                                    toom_interpolation_5p_struct{neg2, cf1, cf2, cf3});
@@ -1489,8 +1510,6 @@ void toom3_sqr(uint64_t *WJR_RESTRICT dst, const uint64_t *src, size_t n, uint64
     auto *const w3p = w1p + l * 2;
     auto *const w4p = w0p + l * 4;
 
-    stk += l * 4;
-
     uint64_t cf0 = 0, cf1 = 0, cf2 = 0, cf3 = 0;
 
     // W0 = U0 + U2 : (non-negative)
@@ -1506,25 +1525,34 @@ void toom3_sqr(uint64_t *WJR_RESTRICT dst, const uint64_t *src, size_t n, uint64
     cf0 += addc_n(w0p, w0p, u1p, l);
     WJR_ASSERT(cf0 <= 2);
 
-    // W1 = W3 * W3 : f(-1)
-    _sqr<1>(w1p, w3p, l, stk, cf1, cf3);
+    {
+        // Four sequential l-limb products can share one Karatsuba workspace.
+        unique_stack_allocator arena;
+        const auto work = child_scratch<WJR_TOOM2_SQR_THRESHOLD, WJR_TOOM3_SQR_THRESHOLD>(arena, l);
+        // W1 = W3 * W3 : f(-1)
+        _sqr<1>(w1p, w3p, l, work, cf1, cf3);
 
-    // W2 = W0 * W9 : (non-negative) f(1)
-    _sqr<2>(w2p, w0p, l, stk, cf2, cf0);
+        // W2 = W0 * W0 : (non-negative) f(1)
+        _sqr<2>(w2p, w0p, l, work, cf2, cf0);
 
-    // W0 = (W0 + U2) << 1 - U0 : (non-negative) u(2)
-    cf0 += addc_s(w0p, w0p, l, u2p, rn);
-    cf0 += cf0 + rsblsh_n(w0p, u0p, w0p, l, 1);
-    WJR_ASSERT(cf0 <= 6);
+        // W0 = (W0 + U2) << 1 - U0 : (non-negative) u(2)
+        cf0 += addc_s(w0p, w0p, l, u2p, rn);
+        cf0 += cf0 + rsblsh_n(w0p, u0p, w0p, l, 1);
+        WJR_ASSERT(cf0 <= 6);
 
-    // W3 = W0 * W0 : (non-negative) f(2)
-    _sqr(w3p, w0p, l, stk, cf3, cf0);
+        // W3 = W0 * W0 : (non-negative) f(2)
+        _sqr(w3p, w0p, l, work, cf3, cf0);
 
-    // W0 = U0 * U0 : (non-negative) f(0) = r0
-    _sqr(w0p, u0p, l, stk);
+        // W0 = U0 * U0 : (non-negative) f(0) = r0
+        _sqr(w0p, u0p, l, work);
 
-    // W4 = U2 * U2 : (non-negative) f(inf) = r4
-    _sqr(w4p, u2p, rn, stk);
+        // f(infinity) fits the same monotone bound since rn <= l.
+        if (work.data && rn >= WJR_TOOM2_SQR_THRESHOLD) {
+            toom2_sqr(w4p, u2p, rn, work.data);
+        } else {
+            sqr(w4p, u2p, rn);
+        }
+    }
 
     return toom_interpolation_5p_s(dst, w1p, l, rn, rn,
                                    toom_interpolation_5p_struct{0, cf1, cf2, cf3});
