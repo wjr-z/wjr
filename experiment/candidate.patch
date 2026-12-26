@@ -1,0 +1,69 @@
+--- a/include/wjr/biginteger/detail/mul.hpp
++++ b/include/wjr/biginteger/detail/mul.hpp
+@@ -498,13 +498,61 @@
+ #endif
+ }
+ 
++#if WJR_HAS_BUILTIN(ASM_BASECASE_SQR)
+ inline void basecase_sqr(uint64_t *WJR_RESTRICT dst, const uint64_t *src, size_t n) noexcept {
+-#if WJR_HAS_BUILTIN(ASM_BASECASE_SQR)
+     return asm_basecase_sqr(dst, src, n);
+-#else
+-    return basecase_mul_s(dst, src, n, src, n);
+-#endif
+-}
++}
++#else
++namespace biginteger_detail {
++inline void fallback_basecase_sqr(uint64_t *WJR_RESTRICT dst, const uint64_t *src,
++                                  size_t n) noexcept {
++    WJR_ASSERT_ASSUME(n >= 2);
++    if (n <= 4) {
++        switch (n) {
++        case 2:
++            return basecase_mul_s(dst, src, 2, src, 2);
++        case 3:
++            return basecase_mul_s(dst, src, 3, src, 3);
++        default:
++            return basecase_mul_s(dst, src, 4, src, 4);
++        }
++    }
++
++    // Each i < j contributes at i+j. Row i reads up to n+i-1, initialized by
++    // the previous row, and writes its carry into the next unused limb.
++    dst[n] = mul_1(dst + 1, src + 1, n - 1, src[0]);
++    for (size_t i = 1; i < n - 1; ++i) {
++        dst[n + i] = addmul_1(dst + 2 * i + 1, src + i + 1, n - i - 1, src[i]);
++    }
++
++    // Double the cross terms and add the diagonal in the output buffer.
++    uint64_t hi, carry;
++    dst[0] = mul(src[0], src[0], hi);
++    dst[2 * n - 1] = 0;
++    uint64_t prev = dst[1];
++    dst[1] = addc(hi, prev << 1, 0, carry);
++    for (size_t i = 1; i < n; ++i) {
++        const auto lo = mul(src[i], src[i], hi);
++        const auto even = dst[2 * i];
++        const auto odd = dst[2 * i + 1];
++        dst[2 * i] = addc(lo, (even << 1) | (prev >> 63), carry, carry);
++        dst[2 * i + 1] = addc(hi, (odd << 1) | (even >> 63), carry, carry);
++        prev = odd;
++    }
++    WJR_ASSERT(carry == 0);
++}
++} // namespace biginteger_detail
++
++WJR_INTRINSIC_INLINE void basecase_sqr(uint64_t *WJR_RESTRICT dst, const uint64_t *src,
++                                       size_t n) noexcept {
++    WJR_ASSERT_ASSUME(n >= 1);
++    if (n == 1) {
++        dst[0] = mul(src[0], src[0], dst[1]);
++        return;
++    }
++    biginteger_detail::fallback_basecase_sqr(dst, src, n);
++}
++#endif
+ 
+ } // namespace wjr
+ 
