@@ -398,6 +398,39 @@ TEST(biginteger, addsub) {
 #endif
 }
 
+TEST(biginteger, basecase_sqr_row_carries) {
+    // Force the high limb of a cross-product row through the signed boundary.
+    // The next row must not consume signed overflow as a carry.
+    for (size_t n = 4; n <= 34; ++n) {
+        std::vector<uint64_t> x(n), actual(2 * n), expected(2 * n);
+        for (size_t row = 0; row + 2 < n; ++row) {
+            SCOPED_TRACE(testing::Message() << n << " row=" << row);
+            std::fill(x.begin(), x.end(), UINT64_MAX);
+            if (row == 0) {
+                x[0] = 0xc000000000000000ULL;
+                x[n - 1] = 0xaaaaaaaaaaaaaaaaULL;
+            } else {
+                x[row] = uint64_t{1} << 63;
+            }
+            basecase_sqr(actual.data(), x.data(), n);
+            basecase_mul_s(expected.data(), x.data(), n, x.data(), n);
+            ASSERT_EQ(actual, expected);
+        }
+    }
+}
+
+TEST(biginteger, sqr_all_ones_fft_boundary) {
+    // With the default thresholds this reaches a 26-limb square via the FFT.
+    constexpr size_t n = 3201;
+    std::vector<uint64_t> x(n, UINT64_MAX), actual(2 * n), expected(2 * n);
+    // (B^n - 1)^2 = B^(2n) - 2*B^n + 1, B = 2^64.
+    expected[0] = 1;
+    expected[n] = UINT64_MAX - 1;
+    std::fill(expected.begin() + n + 1, expected.end(), UINT64_MAX);
+    sqr(actual.data(), x.data(), n);
+    ASSERT_EQ(actual, expected);
+}
+
 #ifdef WJR_USE_GMP
 TEST(biginteger, mul) {
     {

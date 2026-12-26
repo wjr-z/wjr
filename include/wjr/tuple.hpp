@@ -11,6 +11,7 @@
 #define WJR_TUPLE_HPP__
 
 #include <tuple>
+#include <type_traits>
 
 #include <wjr/container/capture_leaf.hpp>
 #include <wjr/math/integral_constant.hpp>
@@ -161,7 +162,7 @@ public:
 
     template <typename Other, typename... _Args>
     requires(sizeof...(_Args) + 1 == Size &&
-             (Size != 1 || !std::same_as<tuple, remove_cvref_t<Other>>) &&
+             (Size != 1 || !std::same_as<tuple, std::remove_cvref_t<Other>>) &&
              product_detail::constructible_from<Impl, Other &&, _Args...>)
     constexpr tuple(Other &&other, _Args &&...args) noexcept(
         std::is_nothrow_constructible_v<Impl, Other &&, _Args...>)
@@ -301,11 +302,11 @@ constexpr decltype(auto) apply_impl(Func &&fn, Tuple &&tp, std::index_sequence<I
 }
 
 template <typename Func, typename Tuple>
-constexpr decltype(auto) apply(Func &&fn, Tuple &&tp) noexcept(
-    noexcept(apply_impl(std::forward<Func>(fn), std::forward<Tuple>(tp),
-                        std::make_index_sequence<std::tuple_size_v<remove_cvref_t<Tuple>>>{}))) {
+constexpr decltype(auto) apply(Func &&fn, Tuple &&tp) noexcept(noexcept(
+    apply_impl(std::forward<Func>(fn), std::forward<Tuple>(tp),
+               std::make_index_sequence<std::tuple_size_v<std::remove_cvref_t<Tuple>>>{}))) {
     return apply_impl(std::forward<Func>(fn), std::forward<Tuple>(tp),
-                      std::make_index_sequence<std::tuple_size_v<remove_cvref_t<Tuple>>>{});
+                      std::make_index_sequence<std::tuple_size_v<std::remove_cvref_t<Tuple>>>{});
 }
 
 /// @private
@@ -345,7 +346,7 @@ constexpr decltype(auto) _tuple_cat_impl(tp_indexs_list_t<I0...>, tp_indexs_list
 
 template <typename... Tuples>
 constexpr decltype(auto) tuple_cat(Tuples &&...tuples) {
-    using Helper = _tuple_cat_helper<remove_cvref_t<Tuples>...>;
+    using Helper = _tuple_cat_helper<std::remove_cvref_t<Tuples>...>;
     return _tuple_cat_impl(typename Helper::type0{}, typename Helper::type1{},
                            wjr::forward_as_tuple(std::forward<Tuples>(tuples)...));
 }

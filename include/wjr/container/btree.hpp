@@ -29,6 +29,7 @@
 
 #include <concepts>
 #include <iterator>
+#include <type_traits>
 
 #include <wjr/assert.hpp>
 #include <wjr/compressed_pair.hpp>
@@ -55,14 +56,14 @@ struct compact_repack_access;
 /// @note Callability does not imply noexcept; B-tree query comparisons must not throw.
 template <typename Compare, typename Key, typename Lookup>
 concept transparent_lookup =
-    has_compare_is_transparent_v<Compare> && !std::same_as<remove_cvref_t<Lookup>, Key> &&
+    has_compare_is_transparent_v<Compare> && !std::same_as<std::remove_cvref_t<Lookup>, Key> &&
     std::predicate<const Compare &, const Key &, const Lookup &> &&
     std::predicate<const Compare &, const Lookup &, const Key &>;
 
 /// @brief Borrow a comparable insertion key until constructing its owned representation.
 /// @pre The constructed key has the same ordering/equivalence as the query.
 template <typename Query, typename Compare, typename Key, typename Alloc, typename Iterator>
-concept transparent_update = transparent_lookup<Compare, Key, remove_cvref_t<Query>> &&
+concept transparent_update = transparent_lookup<Compare, Key, std::remove_cvref_t<Query>> &&
                              !std::convertible_to<Query &&, Iterator> && std::destructible<Key> &&
                              (std::constructible_from<Key, Query &&> ||
                               (!is_trivially_allocator_construct_v<Alloc, Key, Query &&> &&
@@ -158,7 +159,7 @@ struct inplace_key_extract_map<Key, Key, Second> {
 
 template <typename Key, typename First, typename Second>
 struct inplace_key_extract_map<Key, std::pair<First, Second>> {
-    static constexpr bool extractable = std::is_same_v<Key, remove_cvref_t<First>>;
+    static constexpr bool extractable = std::is_same_v<Key, std::remove_cvref_t<First>>;
 
     static const Key &extract(const std::pair<First, Second> &Val) noexcept { return Val.first; }
 };
@@ -204,7 +205,7 @@ struct btree_inline_traits {
 
     template <typename... Args>
     using inplace_key_extractor =
-        btree_detail::inplace_key_extract_map<Key, remove_cvref_t<Args>...>;
+        btree_detail::inplace_key_extract_map<Key, std::remove_cvref_t<Args>...>;
 
     WJR_INTRINSIC_INLINE static const key_type &get_key(const value_type &value) noexcept {
         return value.first;
@@ -1322,7 +1323,8 @@ protected:
 
     template <bool Range = false, typename... Args>
     std::pair<iterator, bool> _emplace_hint_unique(const_iterator hint, Args &&...args) noexcept {
-        using extractor = typename Traits::template inplace_key_extractor<remove_cvref_t<Args>...>;
+        using extractor =
+            typename Traits::template inplace_key_extractor<std::remove_cvref_t<Args>...>;
         if constexpr (extractor::extractable) {
             const auto &key = extractor::extract(std::forward<Args>(args)...);
             const auto location = _hint_location<Range>(hint, key);
@@ -1358,7 +1360,7 @@ protected:
     template <typename KeyArg, typename... Args>
     WJR_INTRINSIC_INLINE std::pair<iterator, bool> _emplace_key_at(const const_iterator &position,
                                                                    KeyArg &&key, Args &&...args) {
-        if constexpr (!std::same_as<remove_cvref_t<KeyArg>, key_type> &&
+        if constexpr (!std::same_as<std::remove_cvref_t<KeyArg>, key_type> &&
                       std::convertible_to<KeyArg &&, key_type> &&
                       std::is_move_constructible_v<key_type> &&
                       !std::is_nothrow_constructible_v<key_type, KeyArg &&>) {
@@ -1388,7 +1390,7 @@ protected:
         const auto location = _locate_hint(hint, lookup);
         if (location.duplicate)
             return {iterator(location.position), false};
-        if constexpr (!std::same_as<remove_cvref_t<KeyArg>, key_type>) {
+        if constexpr (!std::same_as<std::remove_cvref_t<KeyArg>, key_type>) {
             return _emplace_key_at(location.position, std::forward<KeyArg>(key),
                                    std::forward<Args>(args)...);
         } else if constexpr (compact_slots) {
@@ -1424,7 +1426,7 @@ protected:
             return _emplace_compact_unique(std::forward<Args>(args)...);
         } else {
             using inplace_key_extractor =
-                typename Traits::template inplace_key_extractor<remove_cvref_t<Args>...>;
+                typename Traits::template inplace_key_extractor<std::remove_cvref_t<Args>...>;
 
             const_iterator iter;
             ivalue_type xval;
@@ -1455,7 +1457,8 @@ protected:
 
     template <typename... Args>
     std::pair<iterator, bool> _emplace_compact_unique(Args &&...args) noexcept {
-        using extractor = typename Traits::template inplace_key_extractor<remove_cvref_t<Args>...>;
+        using extractor =
+            typename Traits::template inplace_key_extractor<std::remove_cvref_t<Args>...>;
         using temporary = btree_detail::compact_temporary<value_type, _Alty>;
         if constexpr (extractor::extractable) {
             const auto &key = extractor::extract(std::forward<Args>(args)...);

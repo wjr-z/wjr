@@ -1,3 +1,5 @@
+#include <bit>
+
 #include <wjr/memory/copy.hpp>
 #include <wjr/memory/stack_allocator.hpp>
 
@@ -22,8 +24,36 @@ inline constexpr size_t toom5_sqr_threshold = WJR_TOOM5_SQR_THRESHOLD;
 
 // todo: itch ...
 
-constexpr size_t toom22_s_itch(size_t m) noexcept { return m * 4 + (m / 2) + 64; }
-constexpr size_t toom22_n_itch(size_t n) noexcept { return n * 2 + 64; }
+// After peeling 2*m blocks, n < 3*m. Toom-32/42 need at most
+// 4*ceil((3*m-1)/4) limbs. Allow up to three extra limbs to skip rounding.
+// For Toom-22, l = ceil(n/2) <= (5*m+3)/8. The high child fits by induction:
+// 2*l + 3*(m-l) + 2 <= 3*m+2. Balanced children need S(l) <= 8*l/3
+// (check l <= 6, then induct), so 2*l + S(l) <= 3*m+2 as well.
+constexpr size_t toom22_s_itch(size_t m) noexcept { return 3 * m + 2; }
+
+// The three products share a tail: S(n) = 2*l + S(l), l = ceil(n/2),
+// with S(n) = 0 below Threshold. Bound S by 2*n plus a constant.
+template <size_t Threshold, size_t Next>
+constexpr size_t toom2_itch(size_t n) noexcept {
+    if constexpr (Next <= Threshold) {
+        return 0; // Empty dispatch interval.
+    } else {
+        static_assert(Threshold >= 2, "Karatsuba must stop before splitting a single limb");
+        // Split d+1 occurs iff n-1 >= (Threshold-1)*2^d. Maximize at n = Next-1.
+        constexpr size_t depth = std::bit_width((Next - 2) / (Threshold - 1));
+        // Each earlier odd split costs two limbs. The last saves 2*floor(Threshold/2)
+        // or more. Equality holds at n = 1 + (Threshold-1)*2^(depth-1).
+        return 2 * n + 2 * (depth - 1) - 2 * (Threshold / 2);
+    }
+}
+
+constexpr size_t toom22_n_itch(size_t n) noexcept {
+    return toom2_itch<toom22_mul_threshold, toom33_mul_threshold>(n);
+}
+
+constexpr size_t toom2_sqr_itch(size_t n) noexcept {
+    return toom2_itch<toom2_sqr_threshold, toom3_sqr_threshold>(n);
+}
 
 constexpr size_t toom33_s_itch(size_t m) noexcept { return m * 4 + (m / 2) + 64; }
 
@@ -52,7 +82,7 @@ WJR_INTRINSIC_INLINE uint64_t *_mul_s_allocate(T &al, WJR_MAYBE_UNUSED size_t n)
 
 WJR_INTRINSIC_INLINE void _inline_mul_n_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0,
                                              const uint64_t *src1, size_t n,
-                                             uint64_t *mal) noexcept {
+                                             uint64_t *stk) noexcept {
     WJR_ASSERT_ASSUME(n >= 1);
     WJR_ASSERT_L2(WJR_IS_SEPARATE_P(dst, n * 2, src0, n));
     WJR_ASSERT_L2(WJR_IS_SEPARATE_P(dst, n * 2, src1, n));
@@ -61,12 +91,11 @@ WJR_INTRINSIC_INLINE void _inline_mul_n_impl(uint64_t *WJR_RESTRICT dst, const u
         return basecase_mul_s(dst, src0, n, src1, n);
     }
 
-    uint64_t *stk = _mul_s_allocate(mal, toom22_n_itch(n));
     return toom22_mul_s(dst, src0, n, src1, n, stk);
 }
 
 WJR_INTRINSIC_INLINE void _inline_sqr_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src,
-                                           size_t n, uint64_t *mal) noexcept {
+                                           size_t n, uint64_t *stk) noexcept {
     WJR_ASSERT_ASSUME(n >= 1);
     WJR_ASSERT_L2(WJR_IS_SEPARATE_P(dst, n * 2, src, n));
 
@@ -74,7 +103,6 @@ WJR_INTRINSIC_INLINE void _inline_sqr_impl(uint64_t *WJR_RESTRICT dst, const uin
         return basecase_sqr(dst, src, n);
     }
 
-    uint64_t *stk = _mul_s_allocate(mal, toom22_n_itch(n));
     return toom2_sqr(dst, src, n, stk);
 }
 
@@ -82,7 +110,7 @@ WJR_INTRINSIC_INLINE void _inline_sqr_impl(uint64_t *WJR_RESTRICT dst, const uin
 
 namespace {
 void _toom22_mul_s_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n,
-                        const uint64_t *src1, size_t m, uint64_t *mal) noexcept {
+                        const uint64_t *src1, size_t m, uint64_t *stk) noexcept {
     WJR_ASSERT_ASSUME(m >= 1);
     WJR_ASSERT_ASSUME(n >= m);
     WJR_ASSERT_L2(WJR_IS_SEPARATE_P(dst, n + m, src0, n));
@@ -91,8 +119,6 @@ void _toom22_mul_s_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t
     if (m < toom22_mul_threshold) {
         return basecase_mul_s(dst, src0, n, src1, m);
     }
-
-    uint64_t *stk = _mul_s_allocate(mal, toom22_s_itch(m));
 
     if (n >= 3 * m) {
         unique_stack_allocator stkal;
@@ -230,10 +256,15 @@ void _mul_s_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, con
     } while (0);
 
     if (2 * n >= 5 * m) {
-        uint64_t *tmp = _mul_s_allocate(stkal, (4 * m));
-        uint64_t *stk = _mul_s_allocate(stkal, toom22_s_itch(m));
+        // Full blocks reuse scratch. For 2*m by m, Toom-42 reserves 4*l with
+        // l = ceil(m/2), Toom-63 reserves 10*l with l = ceil(m/3).
+        const bool use42 = m < toom42_to_toom63_mul_threshold;
+        const size_t scratch = use42 ? 4 * ((m + 1) / 2) : 10 * ((m + 2) / 3);
+        // The tail uses its own scratch. Its product needs r+m limbs with 2*r < 5*m.
+        uint64_t *tmp = _mul_s_allocate(stkal, 4 * m);
+        uint64_t *stk = _mul_s_allocate(stkal, scratch);
 
-        if (m < toom42_to_toom63_mul_threshold) {
+        if (use42) {
             toom42_mul_s(dst, src0, 2 * m, src1, m, stk);
         } else {
             toom63_mul_s(dst, src0, 2 * m, src1, m, stk);
@@ -246,7 +277,7 @@ void _mul_s_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, con
         uint64_t cf = 0;
 
         while (2 * n >= 5 * m) {
-            if (m < toom42_to_toom63_mul_threshold) {
+            if (use42) {
                 toom42_mul_s(tmp, src0, 2 * m, src1, m, stk);
             } else {
                 toom63_mul_s(tmp, src0, 2 * m, src1, m, stk);
@@ -364,7 +395,7 @@ void _mul_n_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, const uint64_
     unique_stack_allocator stkal;
 
     if (n < toom33_mul_threshold) {
-        uint64_t *stk = _mul_s_allocate(stkal, toom22_n_itch(n));
+        uint64_t *stk = stkal.allocate<uint64_t>(toom22_n_itch(n));
         return toom22_mul_s(dst, src0, n, src1, n, stk);
     }
 
@@ -397,7 +428,7 @@ void _sqr_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src, size_t n) noexce
     unique_stack_allocator stkal;
 
     if (n < toom3_sqr_threshold) {
-        uint64_t *stk = _mul_s_allocate(stkal, toom22_n_itch(n));
+        uint64_t *stk = stkal.allocate<uint64_t>(toom2_sqr_itch(n));
         return toom2_sqr(dst, src, n, stk);
     }
 

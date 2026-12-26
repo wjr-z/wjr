@@ -12,6 +12,7 @@
 
 #include <concepts>
 #include <memory>
+#include <type_traits>
 
 #include <wjr/crtp/class_base.hpp>
 #include <wjr/crtp/trivially_allocator_base.hpp>
@@ -843,7 +844,7 @@ public:
     WJR_ENABLE_DEFAULT_SPECIAL_MEMBERS(_uninitialized);
 
     template <typename U>
-    requires(!std::same_as<remove_cvref_t<U>, _uninitialized> &&
+    requires(!std::same_as<std::remove_cvref_t<U>, _uninitialized> &&
              lifetime_detail::constructible_from<T, U>)
     constexpr _uninitialized(U &&u) noexcept(std::is_nothrow_constructible_v<T, U>)
         : Mybase(std::forward<U>(u)) {}

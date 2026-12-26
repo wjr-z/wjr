@@ -97,6 +97,11 @@ TEST(preprocessor, compiler) {
 #define WJR_TEST_STR(a, b) static_assert(std::string_view(a) == std::string_view(b))
 
 TEST(preprocessor, detail) {
+    static_assert(WJR_PP_ARGS_LEN() == 0);
+    static_assert(WJR_PP_ARGS_LEN(WJR_PP_EMPTY()) == 0);
+    static_assert(WJR_PP_ARGS_LEN(()) == 1);
+    static_assert(WJR_PP_ARGS_LEN((1, 2), 3) == 2);
+    static_assert(WJR_PP_ARGS_LEN(WJR_PP_IOTA(64)) == 64);
     WJR_TEST_STR(WJR_PP_STR((WJR_PP_IOTA(0))), "()");
     WJR_TEST_STR(WJR_PP_STR((WJR_PP_IOTA(1))), "(0)");
     WJR_TEST_STR(WJR_PP_STR((WJR_PP_IOTA(2))), "(0, 1)");
@@ -110,6 +115,27 @@ TEST(preprocessor, detail) {
 }
 
 TEST(preprocessor_preview, queue) {
+    static_assert(WJR_PP_QUEUE_SIZE(()) == 0);
+    WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_ACCUMULATE(, (), unused)), "");
+#define WJR_TEST_LAST(state, value) value
+    WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_CALL_SAME((1, 2, 3), WJR_TEST_LAST)), "(3)");
+    WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_FOLD((WJR_PP_IOTA(64)), WJR_TEST_LAST)), "(63)");
+#undef WJR_TEST_LAST
+    static_assert(WJR_PP_QUEUE_SIZE(WJR_PP_QUEUE_PUSH_FRONT((), a, b)) == 2);
+    static_assert(WJR_PP_QUEUE_SIZE(WJR_PP_QUEUE_PUSH_BACK((), a, b)) == 2);
+    WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_PUT_R(1, ())), "");
+    WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_CALL_R(0, (), ())), "()");
+    WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_ACCUMULATE(42, (), unused)), "42");
+    WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_ACCUMULATE_R(0, 42, (), unused)), "(42)");
+    static_assert(WJR_PP_QUEUE_SIZE((())) == 1);
+    WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_MAP((), unused)), "()");
+    WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_MAP_R(1, (), unused)), "()");
+    WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_FOLD((), unused)), "()");
+    WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_FOLD_R(2, (), unused)), "()");
+    WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_FOLD((x), unused)), "(x)");
+    WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_ZIP((), ())), "()");
+    WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_PUSH_BACK((), (a, b))), "((a, b))");
+    WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_REVERSE_R(2, ((1, 2), 3))), "(3, (1, 2))");
 
     WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_FRONT((1))), "1");
     WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_FRONT((1, 2, 3))), "1");
@@ -119,10 +145,8 @@ TEST(preprocessor_preview, queue) {
 
     WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_PUSH_FRONT((1, 2, 3), 0)), "(0, 1, 2, 3)");
 
-    constexpr std::string_view empty_push_front = WJR_PP_STR(WJR_PP_QUEUE_PUSH_FRONT((), 0));
-    CASSERT(empty_push_front == "(0,)" || empty_push_front == "(0, )");
-
-    WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_PUSH_BACK((), 0)), "(, 0)");
+    WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_PUSH_FRONT((), 0)), "(0)");
+    WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_PUSH_BACK((), 0)), "(0)");
     WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_PUSH_BACK((1, 2, 3), 0)), "(1, 2, 3, 0)");
 
     WJR_TEST_STR(WJR_PP_STR(WJR_PP_QUEUE_SIZE((1, 2, 3))), "3");

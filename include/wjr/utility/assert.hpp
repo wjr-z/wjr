@@ -98,10 +98,10 @@ WJR_NORETURN inline void _assert_light_failed_handler(const char *expr) noexcept
         WJR_ASSERT_FAILED_HANDLER_MINIMAL()
 #elif defined(WJR_LIGHT_ASSERT)
     #define WJR_ASSERT_FAILED_HANDLER(expr, _file, _function, _line, ...)                          \
-        ::wjr::_assert_light_failed_handler(expr, ##__VA_ARGS__)
+        ::wjr::_assert_light_failed_handler(expr __VA_OPT__(, ) __VA_ARGS__)
 #else
     #define WJR_ASSERT_FAILED_HANDLER(expr, file, function, line, ...)                             \
-        ::wjr::_assert_failed_handler(expr, file, function, line, ##__VA_ARGS__)
+        ::wjr::_assert_failed_handler(expr, file, function, line __VA_OPT__(, ) __VA_ARGS__)
 #endif
 
 // LCOV_EXCL_STOP
@@ -109,8 +109,8 @@ WJR_NORETURN inline void _assert_light_failed_handler(const char *expr) noexcept
 #define WJR_ASSERT_CHECK_I(expr, ...)                                                              \
     do {                                                                                           \
         if (WJR_UNLIKELY(!(expr))) {                                                               \
-            WJR_ASSERT_FAILED_HANDLER(#expr, WJR_FILE, WJR_CURRENT_FUNCTION, WJR_LINE,             \
-                                      ##__VA_ARGS__);                                              \
+            WJR_ASSERT_FAILED_HANDLER(#expr, WJR_FILE, WJR_CURRENT_FUNCTION,                       \
+                                      WJR_LINE __VA_OPT__(, ) __VA_ARGS__);                        \
             WJR_UNREACHABLE();                                                                     \
         }                                                                                          \
     } while (0)
@@ -121,8 +121,8 @@ WJR_NORETURN inline void _assert_light_failed_handler(const char *expr) noexcept
 #define WJR_ASSERT_ASSUME_CHECK_I(expr, ...)                                                       \
     do {                                                                                           \
         if (WJR_UNLIKELY(!(expr))) {                                                               \
-            WJR_ASSERT_FAILED_HANDLER(#expr, WJR_FILE, WJR_CURRENT_FUNCTION, WJR_LINE,             \
-                                      ##__VA_ARGS__);                                              \
+            WJR_ASSERT_FAILED_HANDLER(#expr, WJR_FILE, WJR_CURRENT_FUNCTION,                       \
+                                      WJR_LINE __VA_OPT__(, ) __VA_ARGS__);                        \
             WJR_UNREACHABLE();                                                                     \
         }                                                                                          \
     } while (0)
