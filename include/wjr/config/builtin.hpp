@@ -8,7 +8,9 @@
 #define WJR_LINE __LINE__
 #define WJR_FILE __FILE__
 
-#if defined(__GNUC__)
+// Adapted from Boost.Assert's BOOST_CURRENT_FUNCTION.
+// clang-cl supports __PRETTY_FUNCTION__ without defining __GNUC__.
+#if defined(__GNUC__) || defined(__clang__)
     #define WJR_CURRENT_FUNCTION __PRETTY_FUNCTION__
 #elif defined(__FUNCSIG__)
     #define WJR_CURRENT_FUNCTION __FUNCSIG__

@@ -19,6 +19,7 @@
 
 #include <cstdlib>
 #include <exception>
+#include <string_view>
 
 namespace {
 int condition_calls = 0;
@@ -27,6 +28,10 @@ int diagnostic_calls = 0;
 int diagnostic() noexcept { return ++diagnostic_calls; }
 
 constexpr int checked_levels(int count) {
+#if defined(__clang__) || defined(__GNUC__) || defined(__FUNCSIG__)
+    static_assert(std::string_view(WJR_CURRENT_FUNCTION).find("checked_levels(") !=
+                  std::string_view::npos);
+#endif
     WJR_ASSERT_L0(++count == 1, diagnostic());
     WJR_ASSERT_L1(++count == 2, diagnostic());
     WJR_ASSERT_L2(++count == 3, diagnostic());
