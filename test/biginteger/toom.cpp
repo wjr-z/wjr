@@ -58,4 +58,37 @@ TEST(biginteger, karatsuba_balanced_scratch) {
     }
 }
 
+TEST(biginteger, small_rectangular_scratch) {
+    std::mt19937_64 rng(2242);
+    for (size_t m = WJR_TOOM22_MUL_THRESHOLD; m < WJR_TOOM33_MUL_THRESHOLD; ++m) {
+        std::vector<uint64_t> x(5 * m), y(m), actual(6 * m), expected(6 * m);
+        std::generate(x.begin(), x.end(), [&] { return rng(); });
+        std::generate(y.begin(), y.end(), [&] { return rng(); });
+        // Straddle the Karatsuba, Toom-32 and Toom-42 splits, then repeat
+        // the widest tail after peeling a full block.
+        const size_t a = (5 * m + 3) / 4;
+        const size_t b = (7 * m + 3) / 4;
+        for (size_t n : {m + 1, a - 1, a, b - 1, b, 2 * m, 3 * m - 1, 3 * m, 5 * m - 1}) {
+            SCOPED_TRACE(testing::Message() << n << " x " << m);
+            mul_s(actual.data(), x.data(), n, y.data(), m);
+            basecase_mul_s(expected.data(), x.data(), n, y.data(), m);
+            ASSERT_TRUE(std::equal(expected.begin(), expected.begin() + n + m, actual.begin()));
+        }
+    }
+}
+
+TEST(biginteger, large_rectangular_scratch) {
+    // A 2*m by m Toom-63 block cannot use the small rectangular bound.
+    constexpr size_t m =
+        std::max<size_t>(WJR_TOOM33_MUL_THRESHOLD, WJR_TOOM42_TO_TOOM63_MUL_THRESHOLD);
+    constexpr size_t n = 3 * m;
+    std::mt19937_64 rng(6342);
+    std::vector<uint64_t> x(n), y(m), actual(n + m), expected(n + m);
+    std::generate(x.begin(), x.end(), [&] { return rng(); });
+    std::generate(y.begin(), y.end(), [&] { return rng(); });
+    mul_s(actual.data(), x.data(), n, y.data(), m);
+    basecase_mul_s(expected.data(), x.data(), n, y.data(), m);
+    ASSERT_EQ(actual, expected);
+}
+
 } // namespace

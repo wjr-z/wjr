@@ -24,7 +24,12 @@ inline constexpr size_t toom5_sqr_threshold = WJR_TOOM5_SQR_THRESHOLD;
 
 // todo: itch ...
 
-constexpr size_t toom22_s_itch(size_t m) noexcept { return m * 4 + (m / 2) + 64; }
+// After peeling 2*m blocks, n < 3*m. Toom-32/42 need at most
+// 4*ceil((3*m-1)/4) limbs. Allow up to three extra limbs to skip rounding.
+// For Toom-22, l = ceil(n/2) <= (5*m+3)/8. The high child fits by induction:
+// 2*l + 3*(m-l) + 2 <= 3*m+2. Balanced children need S(l) <= 8*l/3
+// (check l <= 6, then induct), so 2*l + S(l) <= 3*m+2 as well.
+constexpr size_t toom22_s_itch(size_t m) noexcept { return 3 * m + 2; }
 
 // The three products share a tail: S(n) = 2*l + S(l), l = ceil(n/2),
 // with S(n) = 0 below Threshold. Bound S by 2*n plus a constant.
@@ -96,7 +101,7 @@ WJR_INTRINSIC_INLINE void _inline_sqr_impl(uint64_t *WJR_RESTRICT dst, const uin
 
 namespace {
 void _toom22_mul_s_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n,
-                        const uint64_t *src1, size_t m, uint64_t *mal) noexcept {
+                        const uint64_t *src1, size_t m, uint64_t *stk) noexcept {
     WJR_ASSERT_ASSUME(m >= 1);
     WJR_ASSERT_ASSUME(n >= m);
     WJR_ASSERT_L2(WJR_IS_SEPARATE_P(dst, n + m, src0, n));
@@ -105,8 +110,6 @@ void _toom22_mul_s_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t
     if (m < toom22_mul_threshold) {
         return basecase_mul_s(dst, src0, n, src1, m);
     }
-
-    uint64_t *stk = _mul_s_allocate(mal, toom22_s_itch(m));
 
     if (n >= 3 * m) {
         unique_stack_allocator stkal;
@@ -245,7 +248,8 @@ void _mul_s_impl(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, con
 
     if (2 * n >= 5 * m) {
         uint64_t *tmp = _mul_s_allocate(stkal, (4 * m));
-        uint64_t *stk = _mul_s_allocate(stkal, toom22_s_itch(m));
+        // These 2*m by m blocks can use Toom-63, which needs 10*ceil(m/3) limbs.
+        uint64_t *stk = _mul_s_allocate(stkal, toom33_s_itch(m));
 
         if (m < toom42_to_toom63_mul_threshold) {
             toom42_mul_s(dst, src0, 2 * m, src1, m, stk);
