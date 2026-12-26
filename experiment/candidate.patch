@@ -1,0 +1,44 @@
+--- a/src/arch/x86/biginteger/detail/mul.cpp
++++ b/src/arch/x86/biginteger/detail/mul.cpp
+@@ -678,8 +678,8 @@
+         "adc{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
+         "mov{q %[r8], -8(%[dst])| [%[dst] - 8], %[r8]}\n\t"
+ 
++        "mov{q %[r9], (%[dst])| [%[dst]], %[r9]}\n\t"
+         "dec %[m]\n\t"
+-        "mov{q %[r9], (%[dst])| [%[dst]], %[r9]}\n\t"
+         "jz .LDone%=\n\t"
+ 
+         "lea{q (%[src0], %[adj], 8), %[src0]| %[src0], [%[src0] + %[adj] * 8]}\n\t"
+@@ -807,8 +807,8 @@
+         "adox{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
+         "adc{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
+ 
++        "mov{q %[r9], (%[dst])| [%[dst]], %[r9]}\n\t"
+         "dec %[m]\n\t"
+-        "mov{q %[r9], (%[dst])| [%[dst]], %[r9]}\n\t"
+         "jz .LDone%=\n\t"
+ 
+         "lea{q (%[src0], %[adj], 8), %[src0]| %[src0], [%[src0] + %[adj] * 8]}\n\t"
+--- a/src/arch/x86/biginteger/detail/basecase_mul_s.asm
++++ b/src/arch/x86/biginteger/detail/basecase_mul_s.asm
+@@ -139,8 +139,8 @@
+         jne    .Lloop95
+         adc    rbx,        rcx
+         mov    [r11 - 8],  r8
++        mov    [r11],      rbx
+         dec    r10
+-        mov    [r11],      rbx
+         jz     .LDone95
+         lea    rax,        [rax + r12 * 8]
+         mov    rcx,        r13
+@@ -246,8 +246,8 @@
+         mov  [r11 - 8], r8
+         adox rbx,       rcx
+         adc  rbx,       rcx
++        mov  [r11],     rbx
+         dec  r10
+-        mov  [r11],     rbx
+         jz   .LDone95
+         lea  rax,       [rax + r12 * 8]
+         mov  rcx,       r13
