@@ -116,6 +116,36 @@ TEST(biginteger, rectangular_toom_dispatch) {
     }
 }
 
+TEST(biginteger, blocked_product_overlap) {
+    constexpr size_t first = WJR_TOOM33_MUL_THRESHOLD;
+    constexpr size_t split = WJR_TOOM42_TO_TOOM63_MUL_THRESHOLD;
+    constexpr uint64_t guard = 0x872ba9c45ed1320fULL;
+    for (size_t m : {first, first + 1, split - 1, split, split + 1}) {
+        if (m < first) {
+            continue;
+        }
+
+        const size_t start = (5 * m + 1) / 2;
+        for (size_t n : {start, 3 * m - 1, 3 * m, 3 * m + 1, start + 2 * m - 1, start + 2 * m,
+                         start + 4 * m, 9 * m + 1}) {
+            SCOPED_TRACE(testing::Message() << n << " x " << m);
+            std::vector<uint64_t> x(n, UINT64_MAX), y(m, UINT64_MAX);
+            std::vector<uint64_t> actual(n + m + 2, guard), expected(n + m);
+            // Force carries across the overlap, then a zero product after the first block.
+            for (bool zero_tail : {false, true}) {
+                if (zero_tail) {
+                    std::fill(x.begin() + 2 * m, x.end(), 0);
+                }
+                mul_s(actual.data() + 1, x.data(), n, y.data(), m);
+                basecase_mul_s(expected.data(), x.data(), n, y.data(), m);
+                ASSERT_EQ(actual.front(), guard);
+                ASSERT_EQ(actual.back(), guard);
+                ASSERT_TRUE(std::equal(expected.begin(), expected.end(), actual.begin() + 1));
+            }
+        }
+    }
+}
+
 TEST(biginteger, large_rectangular_scratch) {
     constexpr size_t first = WJR_TOOM33_MUL_THRESHOLD;
     constexpr size_t split = std::max<size_t>(first, WJR_TOOM42_TO_TOOM63_MUL_THRESHOLD);
