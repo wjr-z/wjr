@@ -11,20 +11,29 @@
 #define WJR_MATH_RANDOM_HPP__
 
 #include <algorithm>
+#include <concepts>
 
 #include <wjr/type_traits.hpp>
 
 namespace wjr {
 
-/// @private
-template <typename Engine, typename = void>
-struct _uniform_random_bit_generator_impl : std::false_type {};
+namespace detail {
+template <typename Engine>
+concept unsigned_random_engine =
+    std::invocable<Engine &> && is_nonbool_unsigned_integral_v<std::invoke_result_t<Engine &>> &&
+    requires {
+        { Engine::min() } -> std::same_as<std::invoke_result_t<Engine &>>;
+        { Engine::max() } -> std::same_as<std::invoke_result_t<Engine &>>;
+    };
 
 template <typename Engine>
-struct _uniform_random_bit_generator_impl<Engine, std::enable_if_t<std::is_invocable_v<Engine &>>>
-    : std::conjunction<is_nonbool_unsigned_integral<std::invoke_result_t<Engine &>>,
-                       std::is_same<decltype(Engine::min()), std::invoke_result_t<Engine &>>,
-                       std::is_same<decltype(Engine::max()), std::invoke_result_t<Engine &>>> {};
+concept full_width_random_engine =
+    unsigned_random_engine<Engine> && std::same_as<std::invoke_result_t<Engine &>, uint64_t> &&
+    requires {
+        requires Engine::min() == std::numeric_limits<uint64_t>::min();
+        requires Engine::max() == std::numeric_limits<uint64_t>::max();
+    };
+} // namespace detail
 
 /**
  * @brief Check if type satisfies UniformRandomBitGenerator requirements
@@ -34,7 +43,7 @@ struct _uniform_random_bit_generator_impl<Engine, std::enable_if_t<std::is_invoc
  * @tparam Engine Random engine type to check
  */
 template <typename Engine>
-struct uniform_random_bit_generator : _uniform_random_bit_generator_impl<Engine> {};
+struct uniform_random_bit_generator : std::bool_constant<detail::unsigned_random_engine<Engine>> {};
 
 template <typename Engine>
 inline constexpr bool uniform_random_bit_generator_v = uniform_random_bit_generator<Engine>::value;
@@ -49,11 +58,7 @@ inline constexpr bool uniform_random_bit_generator_v = uniform_random_bit_genera
  */
 template <typename Engine>
 struct biginteger_uniform_random_bit_generator
-    : std::conjunction<_uniform_random_bit_generator_impl<Engine>,
-                       std::is_same<std::invoke_result_t<Engine &>, uint64_t>,
-                       std::bool_constant<Engine::min() == std::numeric_limits<uint64_t>::min()>,
-                       std::bool_constant<Engine::max() == std::numeric_limits<uint64_t>::max()>> {
-};
+    : std::bool_constant<detail::full_width_random_engine<Engine>> {};
 
 template <typename Engine>
 inline constexpr bool biginteger_uniform_random_bit_generator_v =

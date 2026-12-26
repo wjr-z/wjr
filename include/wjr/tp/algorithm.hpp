@@ -280,30 +280,27 @@ template <typename C, typename P = tp_make_fn<tp_equal_to>>
 using tp_unique_f = typename tp_unique<C, P::template fn>::type;
 
 /// @private
-template <typename Enable, typename C, typename C1, typename C2, template <typename...> typename P>
+template <typename C, typename C1, typename C2, template <typename...> typename P>
 struct _tp_merge_helper;
 
 /// @private
-template <typename Enable, template <typename...> typename C, typename... Args,
-          template <typename...> typename C1, template <typename...> typename C2, typename... Args2,
-          template <typename...> typename P>
-struct _tp_merge_helper<Enable, C<Args...>, C1<>, C2<Args2...>, P> {
+template <template <typename...> typename C, typename... Args, template <typename...> typename C1,
+          template <typename...> typename C2, typename... Args2, template <typename...> typename P>
+struct _tp_merge_helper<C<Args...>, C1<>, C2<Args2...>, P> {
     using type = tp_list<Args..., Args2...>;
 };
 
 /// @private
-template <typename Enable, template <typename...> typename C, typename... Args,
-          template <typename...> typename C1, typename... Args1, template <typename...> typename C2,
-          template <typename...> typename P>
-struct _tp_merge_helper<Enable, C<Args...>, C1<Args1...>, C2<>, P> {
+template <template <typename...> typename C, typename... Args, template <typename...> typename C1,
+          typename... Args1, template <typename...> typename C2, template <typename...> typename P>
+struct _tp_merge_helper<C<Args...>, C1<Args1...>, C2<>, P> {
     using type = tp_list<Args..., Args1...>;
 };
 
 /// @private
-template <typename Enable, template <typename...> typename C, typename... Args,
-          template <typename...> typename C1, template <typename...> typename C2,
-          template <typename...> typename P>
-struct _tp_merge_helper<Enable, C<Args...>, C1<>, C2<>, P> {
+template <template <typename...> typename C, typename... Args, template <typename...> typename C1,
+          template <typename...> typename C2, template <typename...> typename P>
+struct _tp_merge_helper<C<Args...>, C1<>, C2<>, P> {
     using type = tp_list<Args...>;
 };
 
@@ -311,25 +308,17 @@ struct _tp_merge_helper<Enable, C<Args...>, C1<>, C2<>, P> {
 template <template <typename...> typename C, typename... Args, template <typename...> typename C1,
           typename T1, typename... Args1, template <typename...> typename C2, typename T2,
           typename... Args2, template <typename...> typename P>
-struct _tp_merge_helper<std::enable_if_t<P<T1, T2>::value, void>, C<Args...>, C1<T1, Args1...>,
-                        C2<T2, Args2...>, P> {
-    using type =
-        typename _tp_merge_helper<void, C<Args..., T1>, C1<Args1...>, C2<T2, Args2...>, P>::type;
-};
-
-/// @private
-template <template <typename...> typename C, typename... Args, template <typename...> typename C1,
-          typename T1, typename... Args1, template <typename...> typename C2, typename T2,
-          typename... Args2, template <typename...> typename P>
-struct _tp_merge_helper<std::enable_if_t<!P<T1, T2>::value, void>, C<Args...>, C1<T1, Args1...>,
-                        C2<T2, Args2...>, P> {
-    using type =
-        typename _tp_merge_helper<void, C<Args..., T2>, C1<T1, Args1...>, C2<Args2...>, P>::type;
+struct _tp_merge_helper<C<Args...>, C1<T1, Args1...>, C2<T2, Args2...>, P> {
+    using next =
+        std::conditional_t<P<T1, T2>::value,
+                           _tp_merge_helper<C<Args..., T1>, C1<Args1...>, C2<T2, Args2...>, P>,
+                           _tp_merge_helper<C<Args..., T2>, C1<T1, Args1...>, C2<Args2...>, P>>;
+    using type = typename next::type;
 };
 
 template <typename C1, typename C2, template <typename...> typename P>
 struct tp_merge {
-    using type = typename _tp_merge_helper<void, tp_list<>, C1, C2, P>::type;
+    using type = typename _tp_merge_helper<tp_list<>, C1, C2, P>::type;
 };
 
 // like std::merge
@@ -470,55 +459,48 @@ using tp_min_element_t = typename tp_min_element<C, P>::type;
 template <typename C, typename P = tp_make_fn<tp_less>>
 using tp_min_element_f = typename tp_min_element<C, P::template fn>::type;
 
-template <typename Enable, typename C0, typename C1, template <typename...> typename P>
+template <typename C0, typename C1, template <typename...> typename P>
 struct _tp_exclude_helper;
 
-template <typename Enable, template <typename...> typename C0, template <typename...> typename C1,
+template <template <typename...> typename C0, template <typename...> typename C1,
           template <typename...> typename P, typename... Args1>
-struct _tp_exclude_helper<Enable, C0<>, C1<Args1...>, P> {
+struct _tp_exclude_helper<C0<>, C1<Args1...>, P> {
     using type = C0<>;
 };
 
-template <typename Enable, template <typename...> typename C0, template <typename...> typename C1,
+template <template <typename...> typename C0, template <typename...> typename C1,
           template <typename...> typename P, typename... Args0>
-struct _tp_exclude_helper<Enable, C0<Args0...>, C1<>, P> {
+struct _tp_exclude_helper<C0<Args0...>, C1<>, P> {
     using type = C0<Args0...>;
 };
 
-template <typename Enable, template <typename...> typename C0, template <typename...> typename C1,
+template <template <typename...> typename C0, template <typename...> typename C1,
           template <typename...> typename P>
-struct _tp_exclude_helper<Enable, C0<>, C1<>, P> {
+struct _tp_exclude_helper<C0<>, C1<>, P> {
     using type = C0<>;
 };
 
 template <template <typename...> typename C0, template <typename...> typename C1,
           template <typename...> typename P, typename T, typename... Args0, typename U,
           typename... Args1>
-struct _tp_exclude_helper<std::enable_if_t<P<T, U>::value>, C0<T, Args0...>, C1<U, Args1...>, P> {
+requires(bool(P<T, U>::value))
+struct _tp_exclude_helper<C0<T, Args0...>, C1<U, Args1...>, P> {
     using type =
-        tp_push_front_t<typename _tp_exclude_helper<void, C0<Args0...>, C1<U, Args1...>, P>::type,
-                        T>;
+        tp_push_front_t<typename _tp_exclude_helper<C0<Args0...>, C1<U, Args1...>, P>::type, T>;
 };
 
 template <template <typename...> typename C0, template <typename...> typename C1,
           template <typename...> typename P, typename T, typename... Args0, typename U,
           typename... Args1>
-struct _tp_exclude_helper<std::enable_if_t<!P<T, U>::value && P<U, T>::value>, C0<T, Args0...>,
-                          C1<U, Args1...>, P> {
-    using type = typename _tp_exclude_helper<void, C0<T, Args0...>, C1<Args1...>, P>::type;
-};
-
-template <template <typename...> typename C0, template <typename...> typename C1,
-          template <typename...> typename P, typename T, typename... Args0, typename U,
-          typename... Args1>
-struct _tp_exclude_helper<std::enable_if_t<!P<T, U>::value && !P<U, T>::value>, C0<T, Args0...>,
-                          C1<U, Args1...>, P> {
-    using type = typename _tp_exclude_helper<void, C0<Args0...>, C1<Args1...>, P>::type;
+struct _tp_exclude_helper<C0<T, Args0...>, C1<U, Args1...>, P> {
+    // U precedes T or the two heads are equivalent.
+    using remaining = std::conditional_t<P<U, T>::value, C0<T, Args0...>, C0<Args0...>>;
+    using type = typename _tp_exclude_helper<remaining, C1<Args1...>, P>::type;
 };
 
 template <typename C0, typename C1, template <typename...> typename P>
 struct tp_exclude {
-    using type = typename _tp_exclude_helper<void, C0, C1, P>::type;
+    using type = typename _tp_exclude_helper<C0, C1, P>::type;
 };
 
 template <typename C0, typename C1, template <typename...> typename P = tp_less>

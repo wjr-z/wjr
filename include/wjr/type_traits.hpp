@@ -339,16 +339,15 @@ WJR_INTRINSIC_CONSTEXPR bool is_constant_evaluated() noexcept {
     return WJR_IS_CONSTANT_EVALUATED();
 }
 
-template <typename T, typename U, typename = void>
-struct _is_swappable_with : std::false_type {};
+namespace detail {
+template <typename T, typename U>
+concept qualified_swappable_with =
+    requires { std::swap(std::declval<T &>(), std::declval<U &>()); };
+} // namespace detail
 
 template <typename T, typename U>
-struct _is_swappable_with<
-    T, U, std::void_t<decltype(std::swap(std::declval<T &>(), std::declval<U &>()))>>
-    : std::true_type {};
-
-template <typename T, typename U>
-struct is_swappable_with : std::conjunction<_is_swappable_with<T, U>, _is_swappable_with<U, T>> {};
+struct is_swappable_with : std::bool_constant<detail::qualified_swappable_with<T, U> &&
+                                              detail::qualified_swappable_with<U, T>> {};
 
 template <typename T, typename U>
 inline constexpr bool is_swappable_with_v = is_swappable_with<T, U>::value;
@@ -387,18 +386,16 @@ struct unref_wrapper {
 template <typename T>
 using unref_wrapper_t = typename unref_wrapper<T>::type;
 
-/// @private Internal implementation helper for default convertibility check
-template <typename T, typename = void>
-struct _is_default_convertible : std::false_type {};
-
-/// @private Test function for default convertibility
+/// @private Test copy-list-initialization, which rejects explicit default constructors.
 template <typename T>
 void _test_default_convertible(const T &);
 
-/// @private Specialization for types that are default convertible
+template <typename T, typename = void>
+struct _is_default_convertible : std::false_type {};
+
 template <typename T>
-struct _is_default_convertible<T, std::void_t<decltype(_test_default_convertible<T>({}))>>
-    : std::true_type {};
+requires requires { _test_default_convertible<T>({}); }
+struct _is_default_convertible<T> : std::true_type {};
 
 template <typename T>
 using is_default_convertible = _is_default_convertible<T>;
