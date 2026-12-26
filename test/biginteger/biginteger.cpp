@@ -755,6 +755,34 @@ TEST(biginteger, pow) {
 #endif
 }
 
+TEST(biginteger, mul_1_fixed_limbs) {
+    uint64_t shifted[] = {0, 5, UINT64_MAX};
+    EXPECT_EQ(mul_1(shifted, shifted + 1, 2, 8), 7);
+    EXPECT_EQ(shifted[0], 40);
+    EXPECT_EQ(shifted[1], UINT64_MAX - 7);
+
+    constexpr uint64_t max = UINT64_MAX;
+    for (const uint64_t ml : {uint64_t{0}, uint64_t{1}, uint64_t{3}, uint64_t{1} << 63, max}) {
+        // (B^n - 1) * ml = (ml - 1) * B^n + (B^n - ml) for nonzero ml.
+        const uint64_t carry = ml == 0 ? 0 : ml - 1;
+        const uint64_t upper = ml == 0 ? 0 : max;
+        uint64_t data[] = {42, max, max, 17};
+        EXPECT_EQ(mul_1(data, data + 1, 1, ml), carry);
+        EXPECT_EQ(data[0], uint64_t{0} - ml);
+        EXPECT_EQ(data[1], max);
+        EXPECT_EQ(mul_1(data + 1, data + 1, 2, ml), carry);
+        EXPECT_EQ(data[1], uint64_t{0} - ml);
+        EXPECT_EQ(data[2], upper);
+        EXPECT_EQ(data[3], 17);
+
+        data[1] = data[2] = max;
+        EXPECT_EQ(mul_1(data, data + 1, 2, ml), carry);
+        EXPECT_EQ(data[0], uint64_t{0} - ml);
+        EXPECT_EQ(data[1], upper);
+        EXPECT_EQ(data[2], max);
+    }
+}
+
 TEST(biginteger, arithmetic_without_gmp) {
     const biginteger left = (biginteger(1) << 64) + 3;
     const biginteger right = (biginteger(1) << 64) + 5;
