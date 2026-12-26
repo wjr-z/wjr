@@ -6,8 +6,10 @@
 #include <wjr/memory/stack_allocator.hpp>
 #ifdef _WIN32
     #define NOMINMAX
-    #include <psapi.h>
     #include <windows.h>
+
+    // Requires Windows types.
+    #include <psapi.h>
 long faults() {
     PROCESS_MEMORY_COUNTERS m{};
     if (!GetProcessMemoryInfo(GetCurrentProcess(), &m, sizeof(m)))
@@ -85,21 +87,21 @@ void cold(int pages) {
            cleanup / repeats, double(faults() - before) / repeats);
 }
 volatile size_t request;
-[[gnu::noinline]] void run(int count, size_t n, int rounds, bool mixed) {
+[[gnu::noinline]] void run(int count, size_t n, int rounds, bool mixed, size_t stride) {
     for (int r = 0; r < rounds; r++) {
         owner a;
         if (mixed)
             write_byte(a.allocate(request));
         for (int j = 0; j < count; j++)
-            write_byte(a.allocate(n));
+            write_byte(static_cast<unsigned char *>(a.allocate(n)) + j * stride);
     }
 }
-void bench(const char *name, int count, size_t n, bool mixed = false) {
+void bench(const char *name, int count, size_t n, bool mixed = false, size_t stride = 0) {
     constexpr int reps = 30000;
-    run(count, n, 500, mixed);
+    run(count, n, 500, mixed, stride);
     auto f = faults();
     double t = now();
-    run(count, n, reps, mixed);
+    run(count, n, reps, mixed, stride);
     double elapsed = now() - t;
     printf("%s %.3f %ld\n", name, elapsed / reps, faults() - f);
     reset();
@@ -147,5 +149,10 @@ int main() {
         bench("mixed48", 48, K, true);
         bench("mixed40", 40, K, true);
         bench("cross96", 24, 4 * K);
+        bench("offset60", 15, 4 * K, false, 64);
+        bench("offset80", 20, 4 * K, false, 64);
+        bench("offset96", 24, 4 * K, false, 64);
+        bench("mixed48offset", 48, K, true, 16);
+        bench("offset48", 48, K, false, 16);
     }
 }
