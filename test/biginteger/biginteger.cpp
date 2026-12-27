@@ -419,6 +419,37 @@ TEST(biginteger, basecase_sqr_row_carries) {
     }
 }
 
+TEST(biginteger, toom32_shared_difference) {
+    // Empty, partial and full high tails, including odd split sizes.
+    for (const auto &[n, m] : {std::pair{7, 5}, std::pair{10, 6}, std::pair{35, 23},
+                               std::pair{72, 48}, std::pair{107, 72}}) {
+        SCOPED_TRACE(testing::Message() << n << " x " << m);
+        const size_t l = (std::max)((n + 2) / 3, (m + 1) / 2);
+        std::vector<uint64_t> a(n), b(m), actual(n + m), expected(n + m), scratch(4 * l);
+        const auto check = [&] {
+            basecase_mul_s(expected.data(), a.data(), n, b.data(), m);
+            toom32_mul_s(actual.data(), a.data(), n, b.data(), m, scratch.data());
+            EXPECT_EQ(actual, expected);
+        };
+
+        // A_hi = 0, D_lo = 1. The borrow must cancel even when r1 is zero.
+        a[2 * l] = b[l] = 1;
+        check();
+
+        // A_hi = 1, D_lo = 0, then A_hi = D_lo = 1.
+        a[2 * l] = 0;
+        a[l - 1] = uint64_t{1} << 63;
+        b[0] = 2;
+        check();
+        a[2 * l] = 1;
+        check();
+
+        std::fill(a.begin(), a.end(), UINT64_MAX);
+        std::fill(b.begin(), b.end(), UINT64_MAX);
+        check();
+    }
+}
+
 TEST(biginteger, toom_interpolation_exact_divisions) {
     // Cover seven-, eight- and nine-point interpolation, including short high blocks.
     for (const auto [n, m] :

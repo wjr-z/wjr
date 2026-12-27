@@ -600,7 +600,6 @@ void toom32_mul_s(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, co
     const size_t l = (2 * n >= 3 * m ? (n + 2) / 3 : (m + 1) / 2);
     const size_t rn = n - l * 2;
     const size_t rm = m - l;
-    const size_t maxr = std::max(rn, rm);
 
     WJR_ASSERT_ASSUME(0 < rn && rn <= l);
     WJR_ASSERT_ASSUME(0 < rm && rm <= l);
@@ -671,30 +670,26 @@ void toom32_mul_s(uint64_t *WJR_RESTRICT dst, const uint64_t *src0, size_t n, co
         cf1 >>= 1;
     }
 
-    // W2 = (W1 + W2) - W0 : (non-negative) r2
+    // W2 = W1 + f(-1) = r0 + r2
     {
         if (!neg0) {
             cf2 = cf1 + cf2 + addc_n(w2p, w1p, w2p, l * 2);
         } else {
             cf2 = cf1 - cf2 - subc_n(w2p, w1p, w2p, l * 2);
         }
-
-        cf2 -= subc_n(w2p, w2p, w0p, l * 2);
-        if (l != maxr) {
-            WJR_ASSERT(cf2 == 0);
-            cf2 = w2p[l + maxr];
-        }
     }
 
-    // W1 = W1 - W3 : (non-negative) r1
-    cf1 -= subc_s(w1p, w1p, l * 2, w3p, rn + rm);
-
-    // W = W3*x^3+W2*x^2+W1*x+W0
-    cf = addc_n(w0p + l, w0p + l, w1p, l);
-    cf = addc_n(dst + l * 2, w1p + l, w2p, l, cf);
-    cf = addc_n(w3p, w3p, w2p + l, maxr, cf);
-    cf2 += addc_1(w3p, w3p, maxr, cf1);
-    cf = addc_1(w3p + maxr, w3p + maxr, (rn + rm) - maxr, cf2, cf);
+    // Write A = f(0), D = f(inf) in base B = 2^(64*l). A_hi - D_lo
+    // occurs with opposite signs at B and B^3. For t = A_hi - D_lo + borrow*B,
+    // subtract A_lo + t*B from r0+r2 and restore borrow at B^4.
+    // Subtract D_hi + borrow from the high half of r1+r3 before adding t.
+    const size_t tail = rn + rm - l;
+    const uint64_t borrow = subc_n(dst + l, dst + l, w3p, l);
+    cf2 += borrow - subc_n(dst + 2 * l, w2p, dst, 2 * l);
+    cf1 -= subc_sz(w1p + l, w1p + l, l, w3p + l, tail, borrow);
+    cf1 += addc_n(dst + l, dst + l, w1p, 2 * l);
+    cf2 += addc_1(w3p, w3p, l, cf1);
+    cf = tail ? addc_1(w3p + l, w3p + l, tail, cf2) : cf2;
     WJR_ASSERT(cf == 0);
 }
 } // namespace wjr
