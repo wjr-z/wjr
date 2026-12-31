@@ -98,6 +98,11 @@ constexpr bool storage_traits() {
            wjr::get_relocate_mode_v<lazy> == wjr::relocate_t::trivial;
 }
 
+// GCC 12 deletes the default constructor for this const payload even with
+// a non-const alternative. Check the supported case on Clang and MSVC.
+#if defined(WJR_COMPILER_CLANG) || defined(WJR_COMPILER_MSVC)
+static_assert(storage_traits<const int>());
+#endif
 static_assert(storage_traits<int>());
 static_assert(storage_traits<aligned>());
 static_assert(storage_traits<custom_default>());
@@ -106,6 +111,22 @@ static_assert(!std::is_trivially_copyable_v<wjr::lazy_initialized<tracked>>);
 static_assert(wjr::get_relocate_mode_v<wjr::lazy_initialized<tracked>> == wjr::relocate_t::normal);
 static_assert(std::is_nothrow_destructible_v<wjr::uninitialized<throwing_destructor>>);
 static_assert(!std::is_nothrow_destructible_v<wjr::lazy_initialized<throwing_destructor>>);
+
+TEST(lifetime_storage, emplace_immovable_value) {
+    struct alignas(64) value {
+        explicit value(int n) noexcept : n(n) {}
+        value(const value &) = delete;
+        value *operator&() = delete;
+        int n;
+    };
+    wjr::uninitialized<value> storage;
+    static_assert(sizeof(storage) == sizeof(value));
+    static_assert(alignof(decltype(storage)) == alignof(value));
+    auto *slot = storage.get();
+    EXPECT_EQ(std::addressof(storage.emplace(42)), slot);
+    EXPECT_EQ(slot->n, 42);
+    storage.reset();
+}
 
 TEST(lifetime_storage, relocate_overaligned_values) {
     using storage = wjr::lazy_initialized<aligned>;
