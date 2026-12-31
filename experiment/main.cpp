@@ -34,11 +34,11 @@ int main() {
     std::mt19937 gen(37);
     for (auto &v : x)
         v = {double(gen() % 1024), double(gen() % 1024)};
-    puts("case,batch,original,array,empty");
-    for (int k = 0; k < 5; k++) {
+    puts("case,batch,native,array,empty");
+    for (int k = 0; k < 7; k++) {
         double ref = 0;
         for (auto v : x)
-            ref += v.x + (k == 3 ? v.x : v.y);
+            ref += k >= 5 ? v.x : v.x + (k == 3 ? v.x : v.y);
         for (auto fn : f)
             if (fn(k, x, 1024) != ref)
                 return 4;
