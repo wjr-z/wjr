@@ -450,6 +450,28 @@ TEST(biginteger, toom32_shared_difference) {
     }
 }
 
+TEST(biginteger, toom_five_point_borrow_cancellation) {
+    // B = 2^(64*l). With U = (B-1)*B^3 and V = (B-1)+B, r2 = 0 and
+    // high(r3) = B-2. The middle borrow must cancel the final carry.
+    constexpr size_t l = 4;
+    std::vector<uint64_t> a(4 * l), b(2 * l), scratch(4 * l), actual(6 * l), expected(6 * l);
+    std::fill(a.begin() + 3 * l, a.end(), UINT64_MAX);
+    std::fill_n(b.begin(), l, UINT64_MAX);
+    b[l] = 1;
+    toom42_mul_s(actual.data(), a.data(), a.size(), b.data(), b.size(), scratch.data());
+    basecase_mul_s(expected.data(), a.data(), a.size(), b.data(), b.size());
+    ASSERT_EQ(actual, expected);
+
+    // Regression through recursive dispatch with short high blocks.
+    a.assign(337, UINT64_MAX);
+    b.assign(135, UINT64_MAX);
+    actual.resize(a.size() + b.size());
+    expected.resize(actual.size());
+    mul_s(actual.data(), a.data(), a.size(), b.data(), b.size());
+    basecase_mul_s(expected.data(), a.data(), a.size(), b.data(), b.size());
+    ASSERT_EQ(actual, expected);
+}
+
 TEST(biginteger, toom_interpolation_exact_divisions) {
     // Cover seven-, eight- and nine-point interpolation, including short high blocks.
     for (const auto [n, m] :

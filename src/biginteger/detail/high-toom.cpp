@@ -209,27 +209,26 @@ void toom_interpolation_5p_s(uint64_t *WJR_RESTRICT dst, uint64_t *w1p, size_t l
         }
     }
 
-    // W2 = W2 - W1 : (non-negative) f(1) / 2 - f(0) + f(-1) / 2
+    // W1 = r1 + r3 and W2 -= W1 gives r2 + r4.
     cf2 -= cf1 + subc_n(w2p, w2p, w1p, l * 2);
 
-    // W3 = W4 * x + W3 : r4 * x + r3
+    // With B = 2^(64*l), split r3 = L3 + B*H3. Store W4 = r4 + H3.
     cf = addc_n(w4p, w4p, w3p + l, maxr);
     cf = addc_1(w4p + maxr, w4p + maxr, rn + rm - maxr, cf3, cf);
     WJR_ASSERT(cf == 0);
 
-    // W1 = W2 * x + W1 :
-    cf = addc_n(w2p, w2p, w1p + l, l);
-    cf2 += addc_1(w2p + l, w2p + l, l, cf1, cf);
-
-    // W1 = W1 - W3 : // r2 * x + r1
+    // Write W1 = L1 + B*H1. With b = (L1 < L3), the low block becomes
+    // T = L1 - L3 + b*B and the middle blocks hold W2 - W4 - b = r2 - H3 - b.
     cf = subc_n(w1p, w1p, w3p, l);
     cf2 -= subc_s(w2p, w2p, l * 2, w4p, rn + rm, cf);
 
-    // W  = W3*x^3 + W1*x + W0
-    cf = addc_n(dst + l, dst + l, w1p, l);
-    cf = addc_1(dst + l * 2, dst + l * 2, l, cf);
-    cf = addc_n(dst + l * 3, dst + l * 3, w3p, l, cf);
-    cf = addc_1(dst + l * 4, dst + l * 4, rn + rm, cf2, cf);
+    // The adjacent scratch blocks supply B*T + B^2*H1 + B^3*L3.
+    // Fold cf1 (the high word of H1) into block 3 before the 3*l addition.
+    cf2 += addc_1(w3p, w3p, l, cf1);
+    cf = addc_n(dst + l, dst + l, w1p, 3 * l);
+    // At B^4, cf2 may represent -1. Combine it with cf before propagation
+    // so -1 + 1 cancels without a spurious carry into the next limb.
+    cf = addc_1(dst + l * 4, dst + l * 4, rn + rm, cf2 + cf);
     WJR_ASSERT(cf == 0);
 }
 
