@@ -98,7 +98,7 @@ constexpr bool storage_traits() {
            wjr::get_relocate_mode_v<lazy> == wjr::relocate_t::trivial;
 }
 
-// GCC 12 deletes the default constructor for this const payload even with
+// GCC 12 and 14 delete the default constructor for this const payload even with
 // a non-const alternative. Check the supported case on Clang and MSVC.
 #if defined(WJR_COMPILER_CLANG) || defined(WJR_COMPILER_MSVC)
 static_assert(storage_traits<const int>());
@@ -111,6 +111,17 @@ static_assert(!std::is_trivially_copyable_v<wjr::lazy_initialized<tracked>>);
 static_assert(wjr::get_relocate_mode_v<wjr::lazy_initialized<tracked>> == wjr::relocate_t::normal);
 static_assert(std::is_nothrow_destructible_v<wjr::uninitialized<throwing_destructor>>);
 static_assert(!std::is_nothrow_destructible_v<wjr::lazy_initialized<throwing_destructor>>);
+
+static_assert([] {
+    wjr::uninitialized<int> storage;
+    storage.emplace(13);
+    const int first = *storage;
+    storage.reset();
+    storage.emplace(7);
+    const int second = *storage;
+    storage.reset();
+    return first == 13 && second == 7;
+}());
 
 TEST(lifetime_storage, emplace_immovable_value) {
     struct alignas(64) value {

@@ -753,11 +753,13 @@ struct _uninitialized_base {
     requires(!Destructor)
     {}
 
+    // Keep a non-const alternative for const T without adding integer fields
+    // to the SysV AMD64 classification of floating-point payloads.
+    struct empty_t {};
+
     union {
         T m_value;
-        // Keep a non-const alternative for const T. Cover all bytes to preserve
-        // the SysV AMD64 argument classification of the original union.
-        std::byte m_dummy[sizeof(T)];
+        empty_t m_dummy;
     };
 };
 
