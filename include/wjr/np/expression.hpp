@@ -554,63 +554,29 @@ WJR_INTRINSIC_INLINE constexpr auto bind_expression_values(const E &expression,
 
 // Keep unary/binary reads direct: generic invocation inhibits MSVC vectorization.
 // Metadata and arbitrary-arity nodes still share the static child protocol.
-template <tensor_expression E, size_t Offset = 0, size_t Function = 0, class Values>
-WJR_INTRINSIC_INLINE constexpr decltype(auto)
-read_bound_expression(const Values &binding,
-                      size_t i) noexcept(noexcept(std::declval<const E &>().read(i))) {
+template <tensor_expression E, size_t Offset = 0, size_t Function = 0, class Values, class Index>
+WJR_INTRINSIC_INLINE constexpr decltype(auto) read_bound_expression(
+    const Values &binding,
+    const Index &index) noexcept(noexcept(std::declval<const E &>().read(size_t{}))) {
     const auto &values = expression_values(binding);
     if constexpr (E::kind == expression_kind::view) {
-        return (std::get<Offset>(values)[i]);
+        // Only view leaves distinguish a shared linear index from per-leaf offsets.
+        if constexpr (std::integral<Index>)
+            return (std::get<Offset>(values)[index]);
+        else
+            return (std::get<Offset>(values)[index[Offset]]);
     } else if constexpr (E::kind == expression_kind::scalar) {
         return (std::get<Offset>(values));
     } else if constexpr (E::kind == expression_kind::unary) {
         return E::operation_type::apply(
-            read_bound_expression<typename E::child_type, Offset, Function>(binding, i));
+            read_bound_expression<typename E::child_type, Offset, Function>(binding, index));
     } else if constexpr (E::kind == expression_kind::binary) {
         return E::operation_type::apply(
-            read_bound_expression<typename E::left_type, Offset, Function>(binding, i),
+            read_bound_expression<typename E::left_type, Offset, Function>(binding, index),
             read_bound_expression<typename E::right_type,
                                   Offset + expression_leaf_count<typename E::left_type>,
                                   Function + expression_function_count<typename E::left_type>>(
-                binding, i));
-    } else {
-        return [&]<size_t... I>(std::index_sequence<I...>) WJR_FORCEINLINE_LAMBDA {
-            if constexpr (E::kind == expression_kind::mapped)
-                return std::invoke(
-                    *std::get<Function>(binding.functions),
-                    static_cast<typename expression_child_type<E, I>::value_type>(
-                        read_bound_expression<
-                            expression_child_type<E, I>, Offset + preceding_expression_slots<E, I>,
-                            Function + 1 + preceding_expression_slots<E, I, true>>(binding, i))...);
-            else
-                return E::operation_type::apply(
-                    read_bound_expression<expression_child_type<E, I>,
-                                          Offset + preceding_expression_slots<E, I>,
-                                          Function + preceding_expression_slots<E, I, true>>(
-                        binding, i)...);
-        }(expression_child_indices<E>{});
-    }
-}
-
-template <tensor_expression E, size_t Offset = 0, size_t Function = 0, class Values, size_t Count>
-WJR_INTRINSIC_INLINE constexpr decltype(auto)
-read_bound_expression(const Values &binding, const std::array<size_t, Count> &offsets) noexcept(
-    noexcept(std::declval<const E &>().read(size_t{}))) {
-    const auto &values = expression_values(binding);
-    if constexpr (E::kind == expression_kind::view) {
-        return (std::get<Offset>(values)[offsets[Offset]]);
-    } else if constexpr (E::kind == expression_kind::scalar) {
-        return (std::get<Offset>(values));
-    } else if constexpr (E::kind == expression_kind::unary) {
-        return E::operation_type::apply(
-            read_bound_expression<typename E::child_type, Offset, Function>(binding, offsets));
-    } else if constexpr (E::kind == expression_kind::binary) {
-        return E::operation_type::apply(
-            read_bound_expression<typename E::left_type, Offset, Function>(binding, offsets),
-            read_bound_expression<typename E::right_type,
-                                  Offset + expression_leaf_count<typename E::left_type>,
-                                  Function + expression_function_count<typename E::left_type>>(
-                binding, offsets));
+                binding, index));
     } else {
         return [&]<size_t... I>(std::index_sequence<I...>) WJR_FORCEINLINE_LAMBDA {
             if constexpr (E::kind == expression_kind::mapped)
@@ -620,13 +586,13 @@ read_bound_expression(const Values &binding, const std::array<size_t, Count> &of
                         read_bound_expression<
                             expression_child_type<E, I>, Offset + preceding_expression_slots<E, I>,
                             Function + 1 + preceding_expression_slots<E, I, true>>(binding,
-                                                                                   offsets))...);
+                                                                                   index))...);
             else
                 return E::operation_type::apply(
                     read_bound_expression<expression_child_type<E, I>,
                                           Offset + preceding_expression_slots<E, I>,
                                           Function + preceding_expression_slots<E, I, true>>(
-                        binding, offsets)...);
+                        binding, index)...);
         }(expression_child_indices<E>{});
     }
 }
@@ -711,12 +677,28 @@ constexpr void
 bind_expression_strides(const E &expression,
                         std::array<std::array<size_t, Rank>, Count> &strides) noexcept {
     if constexpr (E::kind == expression_kind::view && E::rank() != 0) {
+        using mapping = typename E::view_type::mapping_type;
         constexpr auto first_axis = Rank - E::rank();
-        for (size_t axis = 0; axis != E::rank(); ++axis) {
-            strides[Offset][first_axis + axis] =
-                expression.view().extent(axis) == 1
-                    ? size_t{0}
-                    : static_cast<size_t>(expression.view().stride(axis));
+        if constexpr (packed_layout<typename mapping::layout_type> &&
+                      E::extents_type::rank_dynamic() == 0) {
+            // Packed fixed shapes determine every stride. Missing and singleton
+            // axes keep their zero step, regardless of the broadcast extent.
+            constexpr auto steps = [] {
+                std::array<size_t, Rank> result{};
+                for (size_t axis = 0; axis != E::rank(); ++axis) {
+                    if (E::extents_type::static_extent(axis) > 1)
+                        result[first_axis + axis] = static_cast<size_t>(mapping{}.stride(axis));
+                }
+                return result;
+            }();
+            strides[Offset] = steps;
+        } else {
+            for (size_t axis = 0; axis != E::rank(); ++axis) {
+                strides[Offset][first_axis + axis] =
+                    expression.view().extent(axis) == 1
+                        ? size_t{0}
+                        : static_cast<size_t>(expression.view().stride(axis));
+            }
         }
     } else {
         [&]<size_t... I>(std::index_sequence<I...>) {

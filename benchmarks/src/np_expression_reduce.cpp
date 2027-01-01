@@ -211,9 +211,45 @@ void register_cases(const char *backend_name) {
                                  shuffled<Backend, true, true, double, double>);
 }
 
+template <class Shape, backend Backend>
+void static_broadcast_sum(benchmark::State &state) {
+    std::array<float, 128> input;
+    std::array<float, 16> bias;
+    std::mt19937 random(42);
+    for (auto &x : input)
+        x = static_cast<float>(random() % 256);
+    for (auto &x : bias)
+        x = static_cast<float>(random() % 256);
+    using vector = np::tensor_view<const float, np::extents<size_t, 16>>;
+    const np::tensor_view<const float, Shape> source(input.data());
+    const vector offset(bias.data());
+    benchmark::DoNotOptimize(input.data());
+    benchmark::DoNotOptimize(bias.data());
+    for (auto _ : state) {
+        benchmark::ClobberMemory();
+        float sum = 0;
+        if constexpr (Backend == backend::manual) {
+            for (size_t i = 0; i != input.size(); ++i)
+                sum += input[i] * 1.5f + bias[i % bias.size()];
+        } else {
+            sum = np::sum(np::as_expr(source) * 1.5f + np::as_expr(offset));
+        }
+        benchmark::DoNotOptimize(sum);
+    }
+    state.SetItemsProcessed(state.iterations() * input.size());
+}
+
 const auto registered = [] {
     register_cases<backend::expression>("expression");
     register_cases<backend::manual>("manual4");
+    using matrix = np::extents<size_t, 8, 16>;
+    using tensor = np::extents<size_t, 1, 2, 1, 2, 1, 2, 1, 16>;
+    benchmark::RegisterBenchmark("NPStaticBroadcastSum/manual",
+                                 static_broadcast_sum<matrix, backend::manual>);
+    benchmark::RegisterBenchmark("NPStaticBroadcastSum/rank2",
+                                 static_broadcast_sum<matrix, backend::expression>);
+    benchmark::RegisterBenchmark("NPStaticBroadcastSum/rank8",
+                                 static_broadcast_sum<tensor, backend::expression>);
     return true;
 }();
 } // namespace
