@@ -727,14 +727,6 @@ OutputIt uninitialized_relocate_n_restrict_using_allocator(InputIt first, Size n
                                      _add_restrict(wjr::_iter_base(dest)), alloc));
 }
 
-template <typename T>
-struct _aligned_storage_t {
-    T *operator&() noexcept { return static_cast<T *>(static_cast<void *>(this)); }
-    const T *operator&() const noexcept { return static_cast<T *>(static_cast<void *>(this)); }
-
-    alignas(T) std::byte buf[sizeof(T)];
-};
-
 template <typename T, bool Constructor, bool Destructor>
 struct _uninitialized_base {
     _uninitialized_base(const _uninitialized_base &) = default;
@@ -761,9 +753,13 @@ struct _uninitialized_base {
     requires(!Destructor)
     {}
 
+    // Keep a non-const alternative for const T without adding integer fields
+    // to the SysV AMD64 classification of floating-point payloads.
+    struct empty_t {};
+
     union {
         T m_value;
-        _aligned_storage_t<T> m_storage;
+        empty_t m_dummy;
     };
 };
 
