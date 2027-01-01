@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <concepts>
 #include <memory>
 #include <string>
@@ -7,9 +8,20 @@
 
 #include <wjr/container/detail.hpp>
 #include <wjr/memory/copy.hpp>
+#include <wjr/string.hpp>
 #include <wjr/vector.hpp>
 
 namespace container_operations_test {
+
+struct counting_traits : std::char_traits<char> {
+    using std::char_traits<char>::assign;
+    static inline size_t filled = 0;
+    static char *assign(char *dest, size_t n, char value) noexcept {
+        filled += n;
+        return std::char_traits<char>::assign(dest, n, value);
+    }
+};
+using counted_string = std::basic_string<char, counting_traits>;
 
 struct lvalue_members {
     unsigned count = 0;
@@ -111,6 +123,9 @@ struct bulk_receiver {
 } // namespace container_operations_test
 
 namespace wjr {
+
+WJR_REGISTER_STRING_UNINITIALIZED_RESIZE(test_counted_string,
+                                         container_operations_test::counted_string);
 
 template <>
 struct resize_fn_impl<container_operations_test::custom_hooks> {
@@ -251,6 +266,58 @@ TEST(container_operations, forward_ownership_and_exceptions) {
     EXPECT_FALSE(value);
     EXPECT_EQ(receiver.value.get(), ptr);
     EXPECT_THROW(wjr::resize(receiver, 1u), int);
+}
+
+template <typename Char>
+void check_string_size() {
+    using string = std::basic_string<Char>;
+    string text;
+    const auto boundary = text.capacity();
+    auto resize_and_fill = [&](size_t n) {
+        const auto kept = std::min(text.size(), n);
+        wjr::try_uninitialized_resize(text, n);
+        ASSERT_EQ(text.size(), n);
+        EXPECT_EQ(text.data()[n], Char{});
+        EXPECT_TRUE(std::all_of(text.begin(), text.begin() + kept,
+                                [](Char ch) { return ch == Char('x'); }));
+        std::fill(text.begin() + kept, text.end(), Char('x'));
+    };
+    resize_and_fill(boundary + 1);
+    resize_and_fill(2);
+    resize_and_fill(boundary);
+    const auto extra = text.capacity() - text.size() + 1;
+    wjr::try_uninitialized_append(text, extra);
+    ASSERT_EQ(text.size(), boundary + extra);
+    EXPECT_EQ(text.data()[text.size()], Char{});
+    std::fill(text.begin() + boundary, text.end(), Char('x'));
+    resize_and_fill(text.size());
+    resize_and_fill(0);
+}
+
+#if WJR_HAS_FEATURE(STRING_UNINITIALIZED_RESIZE) && !defined(WJR_HAS_ADDRESS_SANITIZER)
+TEST(container_operations, registered_string_growth_skips_bulk_initialization) {
+    counted_string text;
+    text.reserve(512);
+    counting_traits::filled = 0;
+    wjr::try_uninitialized_resize(text, 128u);
+    ASSERT_EQ(text.size(), 128u);
+    std::fill_n(text.data(), 128, 'a');
+    wjr::try_uninitialized_append(text, 256u);
+    ASSERT_EQ(text.size(), 384u);
+    std::fill_n(text.data() + 128, 256, 'b');
+    EXPECT_EQ(counting_traits::filled, 0u);
+    EXPECT_EQ(text[127], 'a');
+    EXPECT_EQ(text[128], 'b');
+    EXPECT_EQ(text.data()[384], '\0');
+}
+#endif
+
+TEST(container_operations, string_resize_and_append_exact_length) {
+    check_string_size<char>();
+    check_string_size<wchar_t>();
+    check_string_size<char8_t>();
+    check_string_size<char16_t>();
+    check_string_size<char32_t>();
 }
 
 TEST(container_operations, real_containers_and_bulk_copy) {
