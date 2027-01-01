@@ -10,16 +10,12 @@
 #ifndef WJR_CONTAINER_DETAIL_HPP__
 #define WJR_CONTAINER_DETAIL_HPP__
 
+#include <type_traits>
+#include <utility>
+
 #include <wjr/iterator/detail.hpp>
 
 namespace wjr {
-
-WJR_REGISTER_HAS_TYPE(_container_resize,
-                      std::declval<std::add_lvalue_reference_t<Container>>().resize(
-                          std::declval<Size>(), std::declval<Args>()...),
-                      Container, Size);
-WJR_REGISTER_HAS_TYPE(_container_append,
-                      std::declval<Container &>().append(std::declval<Args>()...), Container);
 
 namespace container_detail {
 
@@ -30,6 +26,16 @@ concept member_resizable =
 template <typename Container, typename... Args>
 concept member_appendable =
     requires(Container &cont, Args &&...args) { cont.append(std::forward<Args>(args)...); };
+
+template <typename Container, typename Size>
+concept member_reservable =
+    requires(Container &cont, Size &&n) { cont.reserve(std::forward<Size>(n)); };
+
+template <typename Container, typename... Args>
+concept member_insertable = requires(Container &cont, Args &&...args) {
+    cont.insert(cont.cbegin(), std::forward<Args>(args)...);
+    cont.insert(cont.cend(), std::forward<Args>(args)...);
+};
 
 } // namespace container_detail
 
@@ -95,24 +101,49 @@ struct append_fn {
 
 inline constexpr append_fn append{};
 
-WJR_REGISTER_HAS_TYPE(container_resize,
-                      resize_fn_impl<Container>::resize(std::declval<Container &>(),
-                                                        std::declval<Size>(),
-                                                        std::declval<Args>()...),
-                      Container, Size);
+// Preserve the legacy traits while sharing the operation constraints above.
+template <typename Container, typename Size, typename... Args>
+struct has__container_resize
+    : std::bool_constant<container_detail::member_resizable<Container, Size, Args...>> {};
 
-WJR_REGISTER_HAS_TYPE(container_reserve, std::declval<Container &>().reserve(std::declval<Size>()),
-                      Container, Size);
-WJR_REGISTER_HAS_TYPE(container_append,
-                      append_fn_impl<Container>::append(std::declval<Container &>(),
-                                                        std::declval<Args>()...),
-                      Container);
-WJR_REGISTER_HAS_TYPE(container_insert,
-                      (std::declval<Container &>().insert(std::declval<Container &>().cbegin(),
-                                                          std::declval<Args>()...),
-                       std::declval<Container &>().insert(std::declval<Container &>().cend(),
-                                                          std::declval<Args>()...)),
-                      Container);
+template <typename Container, typename Size, typename... Args>
+inline constexpr bool has__container_resize_v =
+    has__container_resize<Container, Size, Args...>::value;
+
+template <typename Container, typename... Args>
+struct has__container_append
+    : std::bool_constant<container_detail::member_appendable<Container, Args...>> {};
+
+template <typename Container, typename... Args>
+inline constexpr bool has__container_append_v = has__container_append<Container, Args...>::value;
+
+template <typename Container, typename Size, typename... Args>
+struct has_container_resize : std::bool_constant<resizable_container<Container, Size, Args...>> {};
+
+template <typename Container, typename Size, typename... Args>
+inline constexpr bool has_container_resize_v =
+    has_container_resize<Container, Size, Args...>::value;
+
+template <typename Container, typename... Args>
+struct has_container_append : std::bool_constant<appendable_container<Container, Args...>> {};
+
+template <typename Container, typename... Args>
+inline constexpr bool has_container_append_v = has_container_append<Container, Args...>::value;
+
+template <typename Container, typename Size, typename... Args>
+struct has_container_reserve
+    : std::bool_constant<container_detail::member_reservable<Container, Size>> {};
+
+template <typename Container, typename Size, typename... Args>
+inline constexpr bool has_container_reserve_v =
+    has_container_reserve<Container, Size, Args...>::value;
+
+template <typename Container, typename... Args>
+struct has_container_insert
+    : std::bool_constant<container_detail::member_insertable<Container, Args...>> {};
+
+template <typename Container, typename... Args>
+inline constexpr bool has_container_insert_v = has_container_insert<Container, Args...>::value;
 
 template <typename Container, typename Size>
 requires(resizable_container<Container, Size &> ||
