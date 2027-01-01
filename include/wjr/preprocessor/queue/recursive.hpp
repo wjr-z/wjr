@@ -7,21 +7,15 @@
 #include <wjr/preprocessor/queue/basic.hpp>
 
 #define WJR_PP_QUEUE_CALL_R(r, args, ops)                                                          \
-    WJR_PP_QUEUE_CALL_R_N(r, args, ops, WJR_PP_DEC(WJR_PP_QUEUE_SIZE(args)))
+    WJR_PP_QUEUE_CALL_R_N(r, args, ops, WJR_PP_QUEUE_SIZE(WJR_PP_QUEUE_POP_FRONT(args)))
 #define WJR_PP_QUEUE_CALL_R_N(r, args, ops, n) WJR_PP_QUEUE_CALL_R_N_I(r, args, ops, n)
 #define WJR_PP_QUEUE_CALL_R_N_I(r, args, ops, n) WJR_PP_QUEUE_CALL_R_N_II(r, args, ops, n)
 #define WJR_PP_QUEUE_CALL_R_N_II(r, args, ops, n)                                                  \
     WJR_PP_CONCAT(WJR_PP_EVAL_R_, r)(WJR_PP_CONCAT(WJR_PP_QUEUE_CALL_R_N_, r)(args, ops, n))
 
 #define WJR_PP_QUEUE_CALL_R_NEW_ARGS(args, ops)                                                    \
-    WJR_PP_BOOL_IF(WJR_PP_EQ(WJR_PP_QUEUE_SIZE(args), 2), WJR_PP_QUEUE_CALL_R_EQ,                  \
-                   WJR_PP_QUEUE_CALL_R_NE)                                                         \
-    (args, ops)
-#define WJR_PP_QUEUE_CALL_R_EQ(args, ops) (WJR_PP_QUEUE_CALL_R_GEN(args, ops))
-#define WJR_PP_QUEUE_CALL_R_NE(args, ops)                                                          \
-    WJR_PP_QUEUE_CALL_R_NE_I(WJR_PP_QUEUE_POP_FRONT(WJR_PP_QUEUE_POP_FRONT(args)),                 \
-                             WJR_PP_QUEUE_CALL_R_GEN(args, ops))
-#define WJR_PP_QUEUE_CALL_R_NE_I(args, value) WJR_PP_QUEUE_PUSH_FRONT(args, value)
+    WJR_PP_QUEUE_CALL_SELECT args(args, WJR_PP_QUEUE_CALL_R_GEN(args, ops))
+
 #define WJR_PP_QUEUE_CALL_R_GEN(args, ops)                                                         \
     WJR_PP_QUEUE_CALL_R_GEN_I(WJR_PP_QUEUE_FRONT(ops), WJR_PP_QUEUE_FRONT(args),                   \
                               WJR_PP_QUEUE_FRONT(WJR_PP_QUEUE_POP_FRONT(args)))

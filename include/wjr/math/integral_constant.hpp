@@ -60,8 +60,8 @@ WJR_CONST constexpr parse_result<T> _parse_impl() noexcept {
     return {result, 1000};
 }
 
-template <typename T, char c0, char c1, char c2, char c3, char... Chars,
-          std::enable_if_t<(sizeof...(Chars) < 4), int> = 0>
+template <typename T, char c0, char c1, char c2, char c3, char... Chars>
+requires(sizeof...(Chars) < 4)
 WJR_CONST constexpr parse_result<T> _parse_impl() noexcept {
     constexpr uint32_t mem = (c0 | (c1 << 8) | (c2 << 16) | (c3 << 24)) - 0x30303030;
     constexpr uint32_t val = _fast_conv_4<10>(mem);

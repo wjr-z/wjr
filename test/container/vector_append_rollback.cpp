@@ -105,6 +105,7 @@ enum class operation {
     resize_default,
     append_default,
     fill_insert,
+    range_insert,
     fill_replace,
     range_replace
 };
@@ -148,6 +149,7 @@ void verify_failure(operation op, failure mode, int budget, std::size_t initial 
                 case operation::append_default:
                     target.append(8, wjr::default_construct);
                     break;
+                case operation::range_insert:
                 case operation::fill_insert:
                 case operation::fill_replace:
                 case operation::range_replace:
@@ -155,6 +157,8 @@ void verify_failure(operation op, failure mode, int budget, std::size_t initial 
                                   std::is_move_assignable_v<value_type>) {
                         if (op == operation::fill_insert) {
                             target.insert(target.cbegin() + 1, 8, fill_source);
+                        } else if (op == operation::range_insert) {
+                            target.insert_range(target.cbegin() + 1, source);
                         } else if (op == operation::fill_replace) {
                             target.replace(target.cbegin() + 1, target.cbegin() + 2, 8,
                                            fill_source);
@@ -187,7 +191,8 @@ void verify_failure(operation op, failure mode, int budget, std::size_t initial 
             }
             append();
             const bool replacing = op == operation::fill_replace || op == operation::range_replace;
-            const bool middle = replacing || op == operation::fill_insert;
+            const bool middle =
+                replacing || op == operation::fill_insert || op == operation::range_insert;
             ASSERT_EQ(target.size(), initial + 8 - (replacing ? 1 : 0));
             const int expected = op == operation::fill || op == operation::resize_fill ||
                                          op == operation::fill_insert ||
@@ -210,6 +215,32 @@ using value_type = append_value<false>;
 using vector_type = wjr::vector<value_type, append_allocator<value_type>>;
 using small_type = wjr::small_vector<value_type, 4, append_allocator<value_type>>;
 static_assert(!std::is_move_assignable_v<value_type>);
+
+TEST(vector_append_rollback, unchecked_append_commits_after_allocator_construction) {
+    static_assert(!noexcept(wjr::uninitialized_construct_using_allocator(
+        std::declval<value_type *>(), std::declval<append_allocator<value_type> &>())));
+    append_state state;
+    active_scope scope(state);
+    {
+        vector_type v{append_allocator<value_type>(state)};
+        v.reserve(2);
+        const auto allocations = state.allocations;
+        state.fail_allocate = true;
+        v.unchecked_emplace_back(state, 42);
+        state.hook_budget = 0;
+        EXPECT_THROW(v.unchecked_push_back(v.front()), std::runtime_error);
+        ASSERT_EQ(v.size(), 1u);
+        EXPECT_EQ(v.front().value, 42);
+        EXPECT_EQ(state.live, 1);
+        EXPECT_EQ(state.created, 1);
+        state.hook_budget = -1;
+        v.unchecked_push_back(v.front());
+        EXPECT_EQ(state.created, 2);
+        EXPECT_EQ(state.allocations, allocations);
+    }
+    EXPECT_EQ(state.live, 0);
+    EXPECT_EQ(state.created, state.destroyed);
+}
 
 TEST(vector_append_rollback, allocation_failure_keeps_original_storage) {
     for (auto op : {operation::range, operation::fill, operation::resize_fill,
@@ -302,8 +333,8 @@ TEST(vector_bulk_rollback, growth_allocation_and_incoming_failures_keep_ownershi
     using value = bulk_value<false>;
     using vector = wjr::vector<value, append_allocator<value>>;
     using small = wjr::small_vector<value, 4, append_allocator<value>>;
-    for (const auto op :
-         {operation::fill_insert, operation::fill_replace, operation::range_replace}) {
+    for (const auto op : {operation::fill_insert, operation::range_insert, operation::fill_replace,
+                          operation::range_replace}) {
         verify_failure<vector>(op, failure::allocation, 0);
         verify_failure<small>(op, failure::allocation, 0);
         for (int budget = 0; budget != 8; ++budget) {
@@ -316,9 +347,9 @@ TEST(vector_bulk_rollback, growth_allocation_and_incoming_failures_keep_ownershi
 TEST(vector_bulk_rollback, every_surviving_element_move_cleans_completed_regions) {
     using value = bulk_value<true>;
     using vector = wjr::vector<value, append_allocator<value>>;
-    for (const auto op :
-         {operation::fill_insert, operation::fill_replace, operation::range_replace}) {
-        const auto moves = op == operation::fill_insert ? 3 : 2;
+    for (const auto op : {operation::fill_insert, operation::range_insert, operation::fill_replace,
+                          operation::range_replace}) {
+        const auto moves = (op == operation::fill_insert || op == operation::range_insert) ? 3 : 2;
         for (int budget = 0; budget != moves; ++budget) {
             verify_failure<vector>(op, failure::move, budget);
         }
@@ -329,9 +360,9 @@ TEST(vector_bulk_rollback, every_allocator_hook_cleans_completed_regions) {
     using value = bulk_value<false>;
     using vector = wjr::vector<value, append_allocator<value>>;
     using small = wjr::small_vector<value, 4, append_allocator<value>>;
-    for (const auto op :
-         {operation::fill_insert, operation::fill_replace, operation::range_replace}) {
-        const bool inserting = op == operation::fill_insert;
+    for (const auto op : {operation::fill_insert, operation::range_insert, operation::fill_replace,
+                          operation::range_replace}) {
+        const bool inserting = op == operation::fill_insert || op == operation::range_insert;
         for (int budget = 0; budget != (inserting ? 11 : 10); ++budget) {
             verify_failure<vector>(op, failure::hook, budget);
         }

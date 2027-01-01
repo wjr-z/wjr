@@ -11,6 +11,31 @@ template class optional<int>;
 template class optional<compressed_value<int, 0>>;
 } // namespace wjr
 
+namespace {
+struct explicit_int {
+    constexpr explicit explicit_int(int i) noexcept : value(i) {}
+    int value;
+};
+
+using explicit_optional = optional<explicit_int>;
+static_assert(std::is_constructible_v<explicit_optional, int>);
+static_assert(!std::is_convertible_v<int, explicit_optional>);
+static_assert(std::is_constructible_v<explicit_optional, const optional<int> &>);
+static_assert(!std::is_convertible_v<const optional<int> &, explicit_optional>);
+static_assert(std::is_constructible_v<explicit_optional, optional<int> &&>);
+static_assert(!std::is_convertible_v<optional<int> &&, explicit_optional>);
+static_assert(std::is_convertible_v<int, optional<long>>);
+static_assert(std::is_convertible_v<const optional<int> &, optional<long>>);
+static_assert(std::is_convertible_v<optional<int> &&, optional<long>>);
+} // namespace
+
+TEST(optional, conditional_explicit) {
+    const optional<int> source(42);
+    EXPECT_EQ(explicit_optional(source)->value, 42);
+    EXPECT_EQ(explicit_optional(optional<int>(7))->value, 7);
+    EXPECT_FALSE(explicit_optional(optional<int>{}).has_value());
+}
+
 TEST(optional, trivial) {
     {
         using type = optional<int>;

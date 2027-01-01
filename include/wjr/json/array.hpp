@@ -66,7 +66,7 @@ private:
 
 public:
     template <typename Document>
-    requires(is_document_v<remove_cvref_t<Document>> &&
+    requires(is_document_v<std::remove_cvref_t<Document>> &&
              detail::fixed_array_return_supported<T, N> &&
              (N == 0 || has_construct_from_document_v<T, Document &&>))
     constexpr static value_type construct(Document &&doc, in_place_document_serializer_from_t) {
@@ -79,7 +79,7 @@ public:
     }
 
     template <typename Document>
-    requires(is_document_v<remove_cvref_t<Document>> &&
+    requires(is_document_v<std::remove_cvref_t<Document>> &&
              (N == 0 || has_assign_from_document_v<T, Document &&>))
     constexpr static void assign(Document &&doc, value_type &value,
                                  in_place_document_serializer_from_t) {
@@ -95,7 +95,7 @@ public:
     }
 
     template <typename Document, typename Array>
-    requires(std::same_as<remove_cvref_t<Array>, value_type> &&
+    requires(std::same_as<std::remove_cvref_t<Array>, value_type> &&
              (N == 0 || (has_construct_to_document_v<Document, serialized_element<Array &&>> &&
                          has_assign_to_document_v<Document, serialized_element<Array &&>>)))
     constexpr static void assign(Array &&value, Document &doc, in_place_document_serializer_to_t) {
@@ -112,7 +112,7 @@ public:
     }
 
     template <typename Document, typename Array>
-    requires(std::same_as<remove_cvref_t<Array>, value_type> &&
+    requires(std::same_as<std::remove_cvref_t<Array>, value_type> &&
              (N == 0 || has_construct_to_document_v<Document, serialized_element<Array &&>>))
     constexpr static Document construct(Array &&value, in_place_document_serializer_to_t) {
         if constexpr (N == 0) {

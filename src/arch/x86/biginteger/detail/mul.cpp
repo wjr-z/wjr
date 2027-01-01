@@ -1004,7 +1004,9 @@ void __wjr_asm_basecase_sqr_impl(uint64_t *dst, const uint64_t *src, size_t rdx)
         "dec %[rcx]\n\t"
         "jne .Lloop%=\n\t"
 
-        "adc{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
+        // The next row starts with OF clear. ADC could set OF on signed overflow
+        // and inject a spurious carry into its first ADOX. Use ADCX at row ends.
+        "adcx{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
         "mov{q %[r8], -8(%[dst])| [%[dst] - 8], %[r8]}\n\t"
         "mov{q %[r9], (%[dst])| [%[dst]], %[r9]}\n\t"
 
@@ -1136,7 +1138,7 @@ void __wjr_asm_basecase_sqr_impl(uint64_t *dst, const uint64_t *src, size_t rdx)
         "adcx{q -8(%[dst]), %[r8]| %[r8], [%[dst] - 8]}\n\t"
         "mov{q %[r8], -8(%[dst])| [%[dst] - 8], %[r8]}\n\t"
         "adox{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
-        "adc{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
+        "adcx{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
         "mov{q %[r9], (%[dst])| [%[dst]], %[r9]}\n\t"
 
         ".Ls7%=:\n\t"
@@ -1205,7 +1207,7 @@ void __wjr_asm_basecase_sqr_impl(uint64_t *dst, const uint64_t *src, size_t rdx)
         "adcx{q -8(%[dst]), %[r8]| %[r8], [%[dst] - 8]}\n\t"
         "mov{q %[r8], -8(%[dst])| [%[dst] - 8], %[r8]}\n\t"
         "adox{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
-        "adc{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
+        "adcx{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
         "mov{q %[r9], (%[dst])| [%[dst]], %[r9]}\n\t"
 
         ".Ls6%=:\n\t"
@@ -1273,7 +1275,7 @@ void __wjr_asm_basecase_sqr_impl(uint64_t *dst, const uint64_t *src, size_t rdx)
         "adcx{q -8(%[dst]), %[r8]| %[r8], [%[dst] - 8]}\n\t"
         "mov{q %[r8], -8(%[dst])| [%[dst] - 8], %[r8]}\n\t"
         "adox{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
-        "adc{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
+        "adcx{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
         "mov{q %[r9], (%[dst])| [%[dst]], %[r9]}\n\t"
 
         ".Ls5%=:\n\t"
@@ -1341,7 +1343,7 @@ void __wjr_asm_basecase_sqr_impl(uint64_t *dst, const uint64_t *src, size_t rdx)
         "adcx{q -8(%[dst]), %[r8]| %[r8], [%[dst] - 8]}\n\t"
         "mov{q %[r8], -8(%[dst])| [%[dst] - 8], %[r8]}\n\t"
         "adox{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
-        "adc{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
+        "adcx{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
         "mov{q %[r9], (%[dst])| [%[dst]], %[r9]}\n\t"
 
         ".Ls4%=:\n\t"
@@ -1409,7 +1411,7 @@ void __wjr_asm_basecase_sqr_impl(uint64_t *dst, const uint64_t *src, size_t rdx)
         "adcx{q -8(%[dst]), %[r8]| %[r8], [%[dst] - 8]}\n\t"
         "mov{q %[r8], -8(%[dst])| [%[dst] - 8], %[r8]}\n\t"
         "adox{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
-        "adc{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
+        "adcx{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
         "mov{q %[r9], (%[dst])| [%[dst]], %[r9]}\n\t"
 
         ".Ls3%=:\n\t"
@@ -1477,7 +1479,7 @@ void __wjr_asm_basecase_sqr_impl(uint64_t *dst, const uint64_t *src, size_t rdx)
         "adcx{q -8(%[dst]), %[r8]| %[r8], [%[dst] - 8]}\n\t"
         "mov{q %[r8], -8(%[dst])| [%[dst] - 8], %[r8]}\n\t"
         "adox{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
-        "adc{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
+        "adcx{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
         "mov{q %[r9], (%[dst])| [%[dst]], %[r9]}\n\t"
 
         ".Ls2%=:\n\t"
@@ -1545,7 +1547,7 @@ void __wjr_asm_basecase_sqr_impl(uint64_t *dst, const uint64_t *src, size_t rdx)
         "adcx{q -8(%[dst]), %[r8]| %[r8], [%[dst] - 8]}\n\t"
         "mov{q %[r8], -8(%[dst])| [%[dst] - 8], %[r8]}\n\t"
         "adox{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
-        "adc{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
+        "adcx{q %[rcx], %[r9]| %[r9], %[rcx]}\n\t"
         "mov{q %[r9], (%[dst])| [%[dst]], %[r9]}\n\t"
 
         ".Ls1%=:\n\t"

@@ -3,6 +3,7 @@
 
 #include <concepts>
 #include <iterator>
+#include <type_traits>
 #include <utility>
 
 #include <wjr/crtp/trivially_allocator_base.hpp>
@@ -17,7 +18,7 @@ inline constexpr bool range_pair_v<std::pair<First, Second>> = true;
 template <typename Value, typename Alloc, typename Reference>
 constexpr bool range_allocator_arguments() {
     if constexpr (range_pair_v<std::remove_cv_t<Value>>) {
-        if constexpr (range_pair_v<remove_cvref_t<Reference>>) {
+        if constexpr (range_pair_v<std::remove_cvref_t<Reference>>) {
             using pair = std::remove_cv_t<Value>;
             return range_allocator_arguments<typename pair::first_type, Alloc,
                                              decltype((std::declval<Reference>().first))>() &&

@@ -38,6 +38,23 @@ TEST(json, reader_whitespace_after_token_refill) {
     EXPECT_EQ(rd.get(), json::ondemand_reader::npos);
 }
 
+TEST(json, reader_refill_boundaries_and_reuse) {
+    json::ondemand_reader rd;
+    for (const auto n : {4031u, 4032u, 4033u, 8193u}) {
+        const auto input = std::string(n, '[') + std::string(8192, ' ');
+        rd.read(input);
+        for (uint32_t i = 0; i < n; ++i) {
+            ASSERT_EQ(rd.get(), i);
+        }
+        EXPECT_EQ(rd.get(), json::ondemand_reader::npos);
+        EXPECT_EQ(rd.get(), json::ondemand_reader::npos);
+        rd.read("[]");
+        EXPECT_EQ(rd.get(), 0u);
+        EXPECT_EQ(rd.get(), 1u);
+        EXPECT_EQ(rd.get(), json::ondemand_reader::npos);
+    }
+}
+
 TEST(json, root_containers_reject_trailing_content) {
     const char *roots[] = {"[]", "{}", "[1,{}]", "{\"a\":[]}"};
     const char *suffixes[] = {"x", " []", " {}", " null", " true", " false", " 0", " \"x\""};

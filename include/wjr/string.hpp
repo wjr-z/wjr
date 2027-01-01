@@ -20,6 +20,7 @@
 #include <wjr/math/integral_constant.hpp>
 #include <wjr/memory/asan.hpp>
 #include <wjr/memory/detail.hpp>
+#include <wjr/string_view.hpp>
 
 namespace wjr {
 
@@ -176,19 +177,9 @@ struct get_relocate_mode<std::basic_string<Char, Traits, Alloc>> {
     static constexpr relocate_t value = relocate_t::maybe_trivial;
 };
 
-template <typename CharT, typename Traits>
-constexpr bool starts_with(std::basic_string_view<CharT, Traits> str,
-                           std::basic_string_view<CharT, Traits> sv) noexcept {
-    return str.starts_with(sv);
-}
-
-template <typename CharT, typename Traits>
-constexpr bool ends_with(std::basic_string_view<CharT, Traits> str,
-                         std::basic_string_view<CharT, Traits> sv) noexcept {
-    return str.ends_with(sv);
-}
-
-template <unsigned int Length, WJR_REQUIRES(Length <= 8)>
+// Keep the historical second template argument for explicit callers.
+template <unsigned int Length, int = 0>
+requires(Length <= 8)
 WJR_PURE WJR_INTRINSIC_INLINE bool
 constant_length_strncaseequal(const char *a, const char *b,
                               integral_constant<unsigned int, Length>) {

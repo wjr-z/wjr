@@ -13,7 +13,7 @@ public:
     using const_pointer = const value_type *;
 
     template <typename... Args>
-    WJR_CONSTEXPR20 temporary_value_allocator(Alloc &_al, Args &&...args) noexcept(noexcept(
+    constexpr temporary_value_allocator(Alloc &_al, Args &&...args) noexcept(noexcept(
         uninitialized_construct_using_allocator(std::declval<pointer>(), std::declval<Alloc &>(),
                                                 std::declval<Args>()...)))
         : m_al(_al) {

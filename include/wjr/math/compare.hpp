@@ -45,7 +45,7 @@ WJR_INTRINSIC_CONSTEXPR int fallback_compare_n(const T *src0, const T *src1, siz
  * @return int -1, 0, or 1 indicating comparison result
  */
 template <nonbool_integral T>
-WJR_PURE WJR_INTRINSIC_CONSTEXPR20 int compare_n(const T *src0, const T *src1, size_t n) noexcept {
+WJR_PURE WJR_INTRINSIC_CONSTEXPR int compare_n(const T *src0, const T *src1, size_t n) noexcept {
     if WJR_BUILTIN_CONSTANT_CONSTEXPR (WJR_BUILTIN_CONSTANT_P_TRUE(src0 == src1)) {
         return 0;
     }
@@ -89,8 +89,8 @@ WJR_INTRINSIC_CONSTEXPR int fallback_reverse_compare_n(const T *src0, const T *s
  * @return int -1, 0, or 1 indicating comparison result
  */
 template <nonbool_integral T>
-WJR_PURE WJR_INTRINSIC_CONSTEXPR20 int reverse_compare_n(const T *src0, const T *src1,
-                                                         size_t n) noexcept {
+WJR_PURE WJR_INTRINSIC_CONSTEXPR int reverse_compare_n(const T *src0, const T *src1,
+                                                       size_t n) noexcept {
     if WJR_BUILTIN_CONSTANT_CONSTEXPR (WJR_BUILTIN_CONSTANT_P_TRUE(src0 == src1)) {
         return 0;
     }
@@ -105,41 +105,40 @@ WJR_PURE WJR_INTRINSIC_CONSTEXPR20 int reverse_compare_n(const T *src0, const T 
     return fallback_reverse_compare_n(src0, src1, n);
 }
 
-WJR_CONST WJR_INTRINSIC_CONSTEXPR20 bool _equal_128_64(uint64_t lo0, uint64_t hi0,
-                                                       uint64_t lo1) noexcept {
+WJR_CONST WJR_INTRINSIC_CONSTEXPR bool _equal_128_64(uint64_t lo0, uint64_t hi0,
+                                                     uint64_t lo1) noexcept {
     return lo0 == lo1 && hi0 == 0;
 }
 
-WJR_CONST WJR_INTRINSIC_CONSTEXPR20 bool _not_equal_128_64(uint64_t lo0, uint64_t hi0,
-                                                           uint64_t lo1) noexcept {
+WJR_CONST WJR_INTRINSIC_CONSTEXPR bool _not_equal_128_64(uint64_t lo0, uint64_t hi0,
+                                                         uint64_t lo1) noexcept {
     return !_equal_128_64(lo0, hi0, lo1);
 }
 
-WJR_INTRINSIC_CONSTEXPR20 bool _less_128_64(uint64_t lo0, uint64_t hi0, uint64_t lo1) noexcept {
+WJR_INTRINSIC_CONSTEXPR bool _less_128_64(uint64_t lo0, uint64_t hi0, uint64_t lo1) noexcept {
     return hi0 == 0 && lo0 < lo1;
 }
 
-WJR_INTRINSIC_CONSTEXPR20 bool _less_equal_128_64(uint64_t lo0, uint64_t hi0,
-                                                  uint64_t lo1) noexcept {
+WJR_INTRINSIC_CONSTEXPR bool _less_equal_128_64(uint64_t lo0, uint64_t hi0, uint64_t lo1) noexcept {
     return hi0 == 0 && lo0 <= lo1;
 }
 
-WJR_INTRINSIC_CONSTEXPR20 bool _greater_128_64(uint64_t lo0, uint64_t hi0, uint64_t lo1) noexcept {
+WJR_INTRINSIC_CONSTEXPR bool _greater_128_64(uint64_t lo0, uint64_t hi0, uint64_t lo1) noexcept {
     return !_less_equal_128_64(lo0, hi0, lo1);
 }
 
-WJR_INTRINSIC_CONSTEXPR20 bool _greater_equal_128_64(uint64_t lo0, uint64_t hi0,
-                                                     uint64_t lo1) noexcept {
+WJR_INTRINSIC_CONSTEXPR bool _greater_equal_128_64(uint64_t lo0, uint64_t hi0,
+                                                   uint64_t lo1) noexcept {
     return !_less_128_64(lo0, hi0, lo1);
 }
 
-WJR_CONST WJR_INTRINSIC_CONSTEXPR20 bool _equal_128(uint64_t lo0, uint64_t hi0, uint64_t lo1,
-                                                    uint64_t hi1) noexcept {
+WJR_CONST WJR_INTRINSIC_CONSTEXPR bool _equal_128(uint64_t lo0, uint64_t hi0, uint64_t lo1,
+                                                  uint64_t hi1) noexcept {
     return lo0 == lo1 && hi0 == hi1;
 }
 
-WJR_CONST WJR_INTRINSIC_CONSTEXPR20 bool _not_equal_128(uint64_t lo0, uint64_t hi0, uint64_t lo1,
-                                                        uint64_t hi1) noexcept {
+WJR_CONST WJR_INTRINSIC_CONSTEXPR bool _not_equal_128(uint64_t lo0, uint64_t hi0, uint64_t lo1,
+                                                      uint64_t hi1) noexcept {
     return !_equal_128(lo0, hi0, lo1, hi1);
 }
 
@@ -148,8 +147,8 @@ WJR_CONST WJR_INTRINSIC_CONSTEXPR20 bool _not_equal_128(uint64_t lo0, uint64_t h
     #define WJR_HAS_BUILTIN___BUILTIN_LESS_EQUAL_128 WJR_HAS_DEF
 #endif
 
-WJR_INTRINSIC_CONSTEXPR20 bool _fallback_less_128(uint64_t lo0, uint64_t hi0, uint64_t lo1,
-                                                  uint64_t hi1) noexcept {
+WJR_INTRINSIC_CONSTEXPR bool _fallback_less_128(uint64_t lo0, uint64_t hi0, uint64_t lo1,
+                                                uint64_t hi1) noexcept {
     uint8_t f = lo0 < lo1;
     (void)subc_cc(hi0, hi1, f, f);
     WJR_ASSUME(f <= 1);
@@ -169,8 +168,8 @@ WJR_INTRINSIC_INLINE bool __builtin_less_128(uint64_t lo0, uint64_t hi0, uint64_
 #endif
 
 // return <hi0, lo0> < <hi1, lo1>
-WJR_CONST WJR_INTRINSIC_CONSTEXPR20 bool _less_128(uint64_t lo0, uint64_t hi0, uint64_t lo1,
-                                                   uint64_t hi1) noexcept {
+WJR_CONST WJR_INTRINSIC_CONSTEXPR bool _less_128(uint64_t lo0, uint64_t hi0, uint64_t lo1,
+                                                 uint64_t hi1) noexcept {
 #if WJR_HAS_BUILTIN(__BUILTIN_LESS_128) || WJR_HAS_BUILTIN(__ASM_LESS_128)
     if (is_constant_evaluated()) {
         return _fallback_less_128(lo0, hi0, lo1, hi1);
@@ -183,8 +182,8 @@ WJR_CONST WJR_INTRINSIC_CONSTEXPR20 bool _less_128(uint64_t lo0, uint64_t hi0, u
 #endif
 }
 
-WJR_INTRINSIC_CONSTEXPR20 bool _fallback_less_equal_128(uint64_t lo0, uint64_t hi0, uint64_t lo1,
-                                                        uint64_t hi1) noexcept {
+WJR_INTRINSIC_CONSTEXPR bool _fallback_less_equal_128(uint64_t lo0, uint64_t hi0, uint64_t lo1,
+                                                      uint64_t hi1) noexcept {
     return !_less_128(lo1, hi1, lo0, hi0);
 }
 
@@ -201,8 +200,8 @@ WJR_INTRINSIC_INLINE bool __builtin_less_equal_128(uint64_t lo0, uint64_t hi0, u
 #endif
 
 // return <hi0, lo0> < <hi1, lo1>
-WJR_CONST WJR_INTRINSIC_CONSTEXPR20 bool _less_equal_128(uint64_t lo0, uint64_t hi0, uint64_t lo1,
-                                                         uint64_t hi1) noexcept {
+WJR_CONST WJR_INTRINSIC_CONSTEXPR bool _less_equal_128(uint64_t lo0, uint64_t hi0, uint64_t lo1,
+                                                       uint64_t hi1) noexcept {
 #if WJR_HAS_BUILTIN(__BUILTIN_LESS_EQUAL_128) || WJR_HAS_BUILTIN(__ASM_LESS_EQUAL_128)
     if (is_constant_evaluated()) {
         return _fallback_less_equal_128(lo0, hi0, lo1, hi1);
@@ -215,13 +214,13 @@ WJR_CONST WJR_INTRINSIC_CONSTEXPR20 bool _less_equal_128(uint64_t lo0, uint64_t 
 #endif
 }
 
-WJR_CONST WJR_INTRINSIC_CONSTEXPR20 bool _greater_128(uint64_t lo0, uint64_t hi0, uint64_t lo1,
-                                                      uint64_t hi1) noexcept {
+WJR_CONST WJR_INTRINSIC_CONSTEXPR bool _greater_128(uint64_t lo0, uint64_t hi0, uint64_t lo1,
+                                                    uint64_t hi1) noexcept {
     return _less_128(lo1, hi1, lo0, hi0);
 }
 
-WJR_CONST WJR_INTRINSIC_CONSTEXPR20 bool _greater_equal_128(uint64_t lo0, uint64_t hi0,
-                                                            uint64_t lo1, uint64_t hi1) noexcept {
+WJR_CONST WJR_INTRINSIC_CONSTEXPR bool _greater_equal_128(uint64_t lo0, uint64_t hi0, uint64_t lo1,
+                                                          uint64_t hi1) noexcept {
     return _less_equal_128(lo1, hi1, lo0, hi0);
 }
 

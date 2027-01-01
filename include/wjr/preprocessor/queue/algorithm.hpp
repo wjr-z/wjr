@@ -13,20 +13,21 @@
 #define WJR_PP_QUEUE_CALL_N_SAME(args, op, N)                                                      \
     WJR_PP_QUEUE_CALL_N(args, WJR_PP_QUEUE_INIT_N(op, N), N)
 
-#define WJR_PP_QUEUE_CALL_SAME(args, op) WJR_PP_QUEUE_CALL_N_SAME(args, op, WJR_PP_QUEUE_SIZE(args))
-
-#define WJR_PP_QUEUE_CALL_R_SAME(r, args, op)                                                      \
-    WJR_PP_QUEUE_CALL_R(r, args, WJR_PP_QUEUE_INIT_N(op, WJR_PP_DEC(WJR_PP_QUEUE_SIZE(args))))
+// A fold consumes one operation per element after the initial state. Dispatch
+// by arity directly, since the arithmetic macros wrap at 64.
+#define WJR_PP_QUEUE_CALL_SAME(args, op)                                                           \
+    WJR_PP_QUEUE_CALL(args,                                                                        \
+                      WJR_PP_QUEUE_INIT_N(op, WJR_PP_QUEUE_SIZE(WJR_PP_QUEUE_POP_FRONT(args))))
+#define WJR_PP_QUEUE_CALL_R_SAME(r, args, op) WJR_PP_QUEUE_FOLD_R(r, args, op)
 
 // (state, a, b, c), f -> (f(f(f(state, a), b), c))
-#define WJR_PP_QUEUE_FOLD(args, op)                                                                \
-    WJR_PP_QUEUE_CALL_N_SAME(args, op, WJR_PP_DEC(WJR_PP_QUEUE_SIZE(args)))
+#define WJR_PP_QUEUE_FOLD(args, op) WJR_PP_QUEUE_CALL_SAME(args, op)
 
 #define WJR_PP_QUEUE_FOLD_R(r, args, op)                                                           \
     WJR_PP_CONCAT(WJR_PP_EVAL_R_, r)                                                               \
-    (WJR_PP_CONCAT(WJR_PP_QUEUE_CALL_R_N_,                                                         \
-                   r)(args, WJR_PP_QUEUE_INIT_N(op, WJR_PP_DEC(WJR_PP_QUEUE_SIZE(args))),          \
-                      WJR_PP_DEC(WJR_PP_QUEUE_SIZE(args))))
+    (WJR_PP_CONCAT(WJR_PP_QUEUE_CALL_R_N_, r)(                                                     \
+        args, WJR_PP_QUEUE_INIT_N(op, WJR_PP_QUEUE_SIZE(WJR_PP_QUEUE_POP_FRONT(args))),            \
+        WJR_PP_QUEUE_SIZE(WJR_PP_QUEUE_POP_FRONT(args))))
 
 // (1,2,3), (f, g, h) -> (f(1), g(2), h(3))
 #define WJR_PP_QUEUE_TRANSFORMS(queue, ops)                                                        \
@@ -106,8 +107,7 @@
 // 0, (1, 2, 3), (f, g, h) -> h(g(f(0, 1), 2), 3)
 #define WJR_PP_QUEUE_ACCUMULATES(init, queue, ops)                                                 \
     WJR_PP_QUEUE_FRONT(WJR_PP_QUEUE_FRONT(WJR_PP_QUEUE_CALL_N_SAME(                                \
-        WJR_PP_QUEUE_PUSH_FRONT(queue,                                                             \
-                                WJR_PP_QUEUE_PUSH_BACK(WJR_PP_QUEUE_PUSH_FRONT(ops, init), 0)),    \
+        WJR_PP_QUEUE_PUSH_FRONT(queue, WJR_PP_QUEUE_PUSH_FRONT(ops, init)),                        \
         WJR_PP_QUEUE_ACCUMULATES_CALLER, WJR_PP_QUEUE_SIZE(queue))))
 
 #define WJR_PP_QUEUE_ACCUMULATES_CALLER(x, y)                                                      \
@@ -151,71 +151,22 @@
 // (1, 2, 3, 4, 5), 2 -> 3
 #define WJR_PP_QUEUE_AT(queue, N) WJR_PP_QUEUE_FRONT(WJR_PP_QUEUE_POP_FRONT_N(queue, N))
 
-// (a, b, c) -> (c, b, a)
+// Start from an empty queue. Each step prepends one element.
 #define WJR_PP_QUEUE_REVERSE(queue)                                                                \
-    WJR_PP_QUEUE_POP_BACK(WJR_PP_QUEUE_FRONT(                                                      \
-        WJR_PP_QUEUE_CALL_N_SAME(WJR_PP_QUEUE_PUSH_FRONT(queue, (0)), WJR_PP_QUEUE_REVERSE_CALLER, \
-                                 WJR_PP_QUEUE_SIZE(queue))))
-
-#define WJR_PP_QUEUE_REVERSE_CALLER(x, y) WJR_PP_QUEUE_PUSH_FRONT(x, y)
-
-#define WJR_PP_QUEUE_REVERSE_R(r, queue) WJR_PP_CONCAT(__WJR_PP_QUEUE_REVERSE_R_, r)(queue)
-#define __WJR_PP_QUEUE_REVERSE_R_0(queue)                                                          \
-    __WJR_PP_QUEUE_REVERSE_R_0_I(WJR_PP_EVAL_R_0(WJR_PP_QUEUE_CALL_R_N_0(                          \
-        WJR_PP_QUEUE_PUSH_FRONT(queue, ((0))),                                                     \
-        WJR_PP_QUEUE_INIT_N(WJR_PP_QUEUE_REVERSE_R_CALLER_0, WJR_PP_QUEUE_SIZE(queue)),            \
-        WJR_PP_QUEUE_SIZE(queue))))
-#define __WJR_PP_QUEUE_REVERSE_R_0_I(result)                                                       \
-    WJR_PP_QUEUE_POP_BACK(WJR_PP_QUEUE_FRONT(WJR_PP_QUEUE_FRONT(result)))
-#define WJR_PP_QUEUE_REVERSE_R_CALLER_0(state, elem)                                               \
-    WJR_PP_OBSTRUCT(WJR_PP_QUEUE_REVERSE_R_APPLY_0)(state, elem)
-#define WJR_PP_QUEUE_REVERSE_R_APPLY_0(state, elem)                                                \
-    WJR_PP_QUEUE_PUSH_FRONT((), WJR_PP_QUEUE_PUSH_FRONT(WJR_PP_QUEUE_FRONT(state), elem))
-
-#define __WJR_PP_QUEUE_REVERSE_R_1(queue)                                                          \
-    __WJR_PP_QUEUE_REVERSE_R_1_I(WJR_PP_EVAL_R_1(WJR_PP_QUEUE_CALL_R_N_1(                          \
-        WJR_PP_QUEUE_PUSH_FRONT(queue, ((0))),                                                     \
-        WJR_PP_QUEUE_INIT_N(WJR_PP_QUEUE_REVERSE_R_CALLER_1, WJR_PP_QUEUE_SIZE(queue)),            \
-        WJR_PP_QUEUE_SIZE(queue))))
-#define __WJR_PP_QUEUE_REVERSE_R_1_I(result)                                                       \
-    WJR_PP_QUEUE_POP_BACK(WJR_PP_QUEUE_FRONT(WJR_PP_QUEUE_FRONT(result)))
-#define WJR_PP_QUEUE_REVERSE_R_CALLER_1(state, elem)                                               \
-    WJR_PP_OBSTRUCT(WJR_PP_QUEUE_REVERSE_R_APPLY_1)(state, elem)
-#define WJR_PP_QUEUE_REVERSE_R_APPLY_1(state, elem)                                                \
-    WJR_PP_QUEUE_PUSH_FRONT((), WJR_PP_QUEUE_PUSH_FRONT(WJR_PP_QUEUE_FRONT(state), elem))
-
-#define __WJR_PP_QUEUE_REVERSE_R_2(queue)                                                          \
-    __WJR_PP_QUEUE_REVERSE_R_2_I(WJR_PP_EVAL_R_2(WJR_PP_QUEUE_CALL_R_N_2(                          \
-        WJR_PP_QUEUE_PUSH_FRONT(queue, ((0))),                                                     \
-        WJR_PP_QUEUE_INIT_N(WJR_PP_QUEUE_REVERSE_R_CALLER_2, WJR_PP_QUEUE_SIZE(queue)),            \
-        WJR_PP_QUEUE_SIZE(queue))))
-#define __WJR_PP_QUEUE_REVERSE_R_2_I(result)                                                       \
-    WJR_PP_QUEUE_POP_BACK(WJR_PP_QUEUE_FRONT(WJR_PP_QUEUE_FRONT(result)))
-#define WJR_PP_QUEUE_REVERSE_R_CALLER_2(state, elem)                                               \
-    WJR_PP_OBSTRUCT(WJR_PP_QUEUE_REVERSE_R_APPLY_2)(state, elem)
-#define WJR_PP_QUEUE_REVERSE_R_APPLY_2(state, elem)                                                \
-    WJR_PP_QUEUE_PUSH_FRONT((), WJR_PP_QUEUE_PUSH_FRONT(WJR_PP_QUEUE_FRONT(state), elem))
-
-#define __WJR_PP_QUEUE_REVERSE_R_3(queue)                                                          \
-    __WJR_PP_QUEUE_REVERSE_R_3_I(WJR_PP_EVAL_R_3(WJR_PP_QUEUE_CALL_R_N_3(                          \
-        WJR_PP_QUEUE_PUSH_FRONT(queue, ((0))),                                                     \
-        WJR_PP_QUEUE_INIT_N(WJR_PP_QUEUE_REVERSE_R_CALLER_3, WJR_PP_QUEUE_SIZE(queue)),            \
-        WJR_PP_QUEUE_SIZE(queue))))
-#define __WJR_PP_QUEUE_REVERSE_R_3_I(result)                                                       \
-    WJR_PP_QUEUE_POP_BACK(WJR_PP_QUEUE_FRONT(WJR_PP_QUEUE_FRONT(result)))
-#define WJR_PP_QUEUE_REVERSE_R_CALLER_3(state, elem)                                               \
-    WJR_PP_OBSTRUCT(WJR_PP_QUEUE_REVERSE_R_APPLY_3)(state, elem)
-#define WJR_PP_QUEUE_REVERSE_R_APPLY_3(state, elem)                                                \
-    WJR_PP_QUEUE_PUSH_FRONT((), WJR_PP_QUEUE_PUSH_FRONT(WJR_PP_QUEUE_FRONT(state), elem))
+    WJR_PP_QUEUE_FRONT(                                                                            \
+        WJR_PP_QUEUE_FOLD(WJR_PP_QUEUE_PUSH_FRONT(queue, ()), WJR_PP_QUEUE_PUSH_FRONT))
+#define WJR_PP_QUEUE_REVERSE_R(r, queue)                                                           \
+    WJR_PP_QUEUE_FRONT(                                                                            \
+        WJR_PP_QUEUE_FOLD_R(r, WJR_PP_QUEUE_PUSH_FRONT(queue, ()), WJR_PP_QUEUE_PUSH_FRONT))
 
 // (a, b, c) -> a b c
-#define WJR_PP_QUEUE_PUT(queue) WJR_PP_QUEUE_ACCUMULATE(, queue, WJR_PP_QUEUE_PUT_CALLER)
+#define WJR_PP_QUEUE_PUT(queue)                                                                    \
+    WJR_PP_QUEUE_EXPAND(WJR_PP_QUEUE_FOLD(queue, WJR_PP_QUEUE_PUT_CALLER))
 
 #define WJR_PP_QUEUE_PUT_CALLER(x, y) x y
 
 #define WJR_PP_QUEUE_PUT_R(r, queue)                                                               \
-    WJR_PP_QUEUE_EXPAND(                                                                           \
-        WJR_PP_QUEUE_FOLD_R(r, WJR_PP_QUEUE_PUSH_FRONT(queue, ), WJR_PP_QUEUE_PUT_CALLER))
+    WJR_PP_QUEUE_EXPAND(WJR_PP_QUEUE_FOLD_R(r, queue, WJR_PP_QUEUE_PUT_CALLER))
 
 // ((A), (B), (C)) -> (A, B, C)
 #define WJR_PP_QUEUE_UNWRAP(queue) WJR_PP_QUEUE_TRANSFORM(queue, WJR_PP_QUEUE_UNWRAP_CALLER)

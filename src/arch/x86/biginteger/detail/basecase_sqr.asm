@@ -130,7 +130,9 @@ __wjr_asm_basecase_sqr_impl:
         lea    rax,        [rax + 64]
         dec    rcx
         jne    .Lloop80
-        adc    r10,        rcx
+        ; The next row starts with OF clear. ADC could set OF on signed overflow
+        ; and inject a spurious carry into its first ADOX. Use ADCX at row ends.
+        adcx   r10,        rcx
         mov    [rax - 8],  r8
         mov    [rax],      r10
         lea    r10,        [rel .Lslookup80]
@@ -236,7 +238,7 @@ __wjr_asm_basecase_sqr_impl:
         adcx r8,        [rax - 8]
         mov  [rax - 8], r8
         adox r10,       rcx
-        adc  r10,       rcx
+        adcx r10,       rcx
         mov  [rax],     r10
 .Ls780:
         lea rcx, [rsi - 1]
@@ -289,7 +291,7 @@ __wjr_asm_basecase_sqr_impl:
         adcx r8,        [rax - 8]
         mov  [rax - 8], r8
         adox r10,       rcx
-        adc  r10,       rcx
+        adcx r10,       rcx
         mov  [rax],     r10
 .Ls680:
         lea r9,  [r9 + rbp * 8 - 8]
@@ -341,7 +343,7 @@ __wjr_asm_basecase_sqr_impl:
         adcx r8,        [rax - 8]
         mov  [rax - 8], r8
         adox r10,       rcx
-        adc  r10,       rcx
+        adcx r10,       rcx
         mov  [rax],     r10
 .Ls580:
         lea r9,  [r9 + rbp * 8 + 56]
@@ -393,7 +395,7 @@ __wjr_asm_basecase_sqr_impl:
         adcx r8,        [rax - 8]
         mov  [rax - 8], r8
         adox r10,       rcx
-        adc  r10,       rcx
+        adcx r10,       rcx
         mov  [rax],     r10
 .Ls480:
         lea r9,  [r9 + rbp * 8 + 56]
@@ -445,7 +447,7 @@ __wjr_asm_basecase_sqr_impl:
         adcx r8,        [rax - 8]
         mov  [rax - 8], r8
         adox r10,       rcx
-        adc  r10,       rcx
+        adcx r10,       rcx
         mov  [rax],     r10
 .Ls380:
         lea r9,  [r9 + rbp * 8 + 56]
@@ -497,7 +499,7 @@ __wjr_asm_basecase_sqr_impl:
         adcx r8,        [rax - 8]
         mov  [rax - 8], r8
         adox r10,       rcx
-        adc  r10,       rcx
+        adcx r10,       rcx
         mov  [rax],     r10
 .Ls280:
         lea r9,  [r9 + rbp * 8 + 56]
@@ -549,7 +551,7 @@ __wjr_asm_basecase_sqr_impl:
         adcx r8,        [rax - 8]
         mov  [rax - 8], r8
         adox r10,       rcx
-        adc  r10,       rcx
+        adcx r10,       rcx
         mov  [rax],     r10
 .Ls180:
         lea r9,  [r9 + rbp * 8 + 56]

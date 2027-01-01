@@ -15,6 +15,7 @@
 #include <initializer_list>
 #include <ranges>
 #include <stdexcept>
+#include <type_traits>
 
 #include <wjr/assert.hpp>
 #include <wjr/iterator/contiguous_iterator_adapter.hpp>
@@ -87,8 +88,8 @@ inline constexpr bool _is_span_v = _is_span<T>::value;
 // semantics while recognizing both standard and WJR contiguous iterators.
 template <typename Range, typename Elem>
 concept _is_range_like_v =
-    (!_is_span_v<remove_cvref_t<Range>>) && (!_is_std_array_v<remove_cvref_t<Range>>) &&
-    (!std::is_array_v<remove_cvref_t<Range>>) && std::ranges::sized_range<Range> &&
+    (!_is_span_v<std::remove_cvref_t<Range>>) && (!_is_std_array_v<std::remove_cvref_t<Range>>) &&
+    (!std::is_array_v<std::remove_cvref_t<Range>>) && std::ranges::sized_range<Range> &&
     (std::ranges::borrowed_range<Range> || std::is_const_v<Elem>) &&
     _is_span_iterator<std::ranges::iterator_t<Range>, Elem> && requires(Range &range) {
         {

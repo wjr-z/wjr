@@ -17,6 +17,51 @@ template class expected<int, compressed_value<bool, false>>;
 
 namespace {
 
+template <bool Nothrow>
+struct counted_destructor {
+    explicit counted_destructor(int &count) noexcept : count(&count) {}
+    ~counted_destructor() noexcept(Nothrow) { ++*count; }
+    int *count;
+};
+
+using tracked = counted_destructor<true>;
+using throwing_dtor = counted_destructor<false>;
+using compact_error = compressed_value<int, 0>;
+
+template <typename R>
+constexpr bool trivial_result =
+    std::is_trivially_destructible_v<R> && std::is_trivially_copyable_v<R> &&
+    std::is_nothrow_destructible_v<R> && get_relocate_mode_v<R> == relocate_t::trivial;
+
+static_assert(trivial_result<expected<int, int>>);
+static_assert(trivial_result<expected<void, int>>);
+static_assert(trivial_result<expected<int, compact_error>>);
+static_assert(trivial_result<expected<void, compact_error>>);
+static_assert(std::is_nothrow_destructible_v<expected<tracked, tracked>>);
+static_assert(std::is_nothrow_destructible_v<expected<void, tracked>>);
+static_assert(std::is_nothrow_destructible_v<expected<tracked, compact_error>>);
+static_assert(!std::is_nothrow_destructible_v<expected<throwing_dtor, int>>);
+static_assert(!std::is_nothrow_destructible_v<expected<int, throwing_dtor>>);
+static_assert(!std::is_nothrow_destructible_v<expected<void, throwing_dtor>>);
+static_assert(!std::is_nothrow_destructible_v<expected<throwing_dtor, compact_error>>);
+
+TEST(expected, destroys_only_the_active_member) {
+    int values = 0;
+    int errors = 0;
+    {
+        expected<tracked, tracked> value(std::in_place, values);
+        expected<tracked, tracked> error(unexpect, errors);
+        expected<void, tracked> empty;
+        expected<void, tracked> failed(unexpect, errors);
+        expected<tracked, compact_error> success(std::in_place, values);
+        expected<tracked, compact_error> failure(unexpect, 1);
+        EXPECT_EQ(values, 0);
+        EXPECT_EQ(errors, 0);
+    }
+    EXPECT_EQ(values, 2);
+    EXPECT_EQ(errors, 2);
+}
+
 struct non_default_value {
     int value;
     non_default_value() = delete;

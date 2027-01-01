@@ -8,6 +8,14 @@ using namespace wjr;
 using namespace std::string_view_literals;
 
 namespace {
+template <unsigned N>
+concept comparable_prefix = requires(const char *p) {
+    wjr::constant_length_strncaseequal(p, p, std::integral_constant<unsigned, N>{});
+};
+static_assert(comparable_prefix<1> && comparable_prefix<8> && !comparable_prefix<9>);
+static_assert(requires(const char *p) {
+    wjr::constant_length_strncaseequal<4, 0>(p, p, std::integral_constant<unsigned, 4>{});
+});
 
 template <unsigned int Length>
 void expect_constant_case_equal(const char *lhs, const char *rhs, bool expected) {

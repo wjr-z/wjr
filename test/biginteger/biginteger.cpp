@@ -398,6 +398,119 @@ TEST(biginteger, addsub) {
 #endif
 }
 
+TEST(biginteger, basecase_sqr_row_carries) {
+    // Force the high limb of a cross-product row through the signed boundary.
+    // The next row must not consume signed overflow as a carry.
+    for (size_t n = 4; n <= 34; ++n) {
+        std::vector<uint64_t> x(n), actual(2 * n), expected(2 * n);
+        for (size_t row = 0; row + 2 < n; ++row) {
+            SCOPED_TRACE(testing::Message() << n << " row=" << row);
+            std::fill(x.begin(), x.end(), UINT64_MAX);
+            if (row == 0) {
+                x[0] = 0xc000000000000000ULL;
+                x[n - 1] = 0xaaaaaaaaaaaaaaaaULL;
+            } else {
+                x[row] = uint64_t{1} << 63;
+            }
+            basecase_sqr(actual.data(), x.data(), n);
+            basecase_mul_s(expected.data(), x.data(), n, x.data(), n);
+            ASSERT_EQ(actual, expected);
+        }
+    }
+}
+
+TEST(biginteger, toom32_shared_difference) {
+    // Empty, partial and full high tails, including odd split sizes.
+    for (const auto &[n, m] : {std::pair{7, 5}, std::pair{10, 6}, std::pair{35, 23},
+                               std::pair{72, 48}, std::pair{107, 72}}) {
+        SCOPED_TRACE(testing::Message() << n << " x " << m);
+        const size_t l = (std::max)((n + 2) / 3, (m + 1) / 2);
+        std::vector<uint64_t> a(n), b(m), actual(n + m), expected(n + m), scratch(4 * l);
+        const auto check = [&] {
+            basecase_mul_s(expected.data(), a.data(), n, b.data(), m);
+            toom32_mul_s(actual.data(), a.data(), n, b.data(), m, scratch.data());
+            EXPECT_EQ(actual, expected);
+        };
+
+        // A_hi = 0, D_lo = 1. The borrow must cancel even when r1 is zero.
+        a[2 * l] = b[l] = 1;
+        check();
+
+        // A_hi = 1, D_lo = 0, then A_hi = D_lo = 1.
+        a[2 * l] = 0;
+        a[l - 1] = uint64_t{1} << 63;
+        b[0] = 2;
+        check();
+        a[2 * l] = 1;
+        check();
+
+        std::fill(a.begin(), a.end(), UINT64_MAX);
+        std::fill(b.begin(), b.end(), UINT64_MAX);
+        check();
+    }
+}
+
+TEST(biginteger, toom_five_point_borrow_cancellation) {
+    // B = 2^(64*l). With U = (B-1)*B^3 and V = (B-1)+B, r2 = 0 and
+    // high(r3) = B-2. The middle borrow must cancel the final carry.
+    constexpr size_t l = 4;
+    std::vector<uint64_t> a(4 * l), b(2 * l), scratch(4 * l), actual(6 * l), expected(6 * l);
+    std::fill(a.begin() + 3 * l, a.end(), UINT64_MAX);
+    std::fill_n(b.begin(), l, UINT64_MAX);
+    b[l] = 1;
+    toom42_mul_s(actual.data(), a.data(), a.size(), b.data(), b.size(), scratch.data());
+    basecase_mul_s(expected.data(), a.data(), a.size(), b.data(), b.size());
+    ASSERT_EQ(actual, expected);
+
+    // Regression through recursive dispatch with short high blocks.
+    a.assign(337, UINT64_MAX);
+    b.assign(135, UINT64_MAX);
+    actual.resize(a.size() + b.size());
+    expected.resize(actual.size());
+    mul_s(actual.data(), a.data(), a.size(), b.data(), b.size());
+    basecase_mul_s(expected.data(), a.data(), a.size(), b.data(), b.size());
+    ASSERT_EQ(actual, expected);
+}
+
+TEST(biginteger, toom_interpolation_exact_divisions) {
+    // Cover seven-, eight- and nine-point interpolation, including short high blocks.
+    for (const auto [n, m] :
+         {std::pair{209, 209}, std::pair{513, 257}, std::pair{803, 803}, std::pair{1040, 1040}}) {
+        SCOPED_TRACE(testing::Message() << n << " x " << m);
+        std::vector<uint64_t> a(n), b(m), actual(n + m), expected(n + m);
+        for (int i = 0; i < n; ++i) {
+            a[i] = i % 3 == 0 ? UINT64_MAX : (i + 1) * 0x9e3779b97f4a7c15ull;
+        }
+        for (int i = 0; i < m; ++i) {
+            b[i] = i % 2 == 0 ? (uint64_t{1} << 63) : UINT64_MAX - i;
+        }
+        basecase_mul_s(expected.data(), a.data(), n, b.data(), m);
+        if (n == m) {
+            mul_n(actual.data(), a.data(), b.data(), n);
+        } else {
+            mul_s(actual.data(), a.data(), n, b.data(), m);
+        }
+        ASSERT_EQ(actual, expected);
+        if (n == m) {
+            basecase_mul_s(expected.data(), a.data(), n, a.data(), n);
+            sqr(actual.data(), a.data(), n);
+            ASSERT_EQ(actual, expected);
+        }
+    }
+}
+
+TEST(biginteger, sqr_all_ones_fft_boundary) {
+    // With the default thresholds this reaches a 26-limb square via the FFT.
+    constexpr size_t n = 3201;
+    std::vector<uint64_t> x(n, UINT64_MAX), actual(2 * n), expected(2 * n);
+    // (B^n - 1)^2 = B^(2n) - 2*B^n + 1, B = 2^64.
+    expected[0] = 1;
+    expected[n] = UINT64_MAX - 1;
+    std::fill(expected.begin() + n + 1, expected.end(), UINT64_MAX);
+    sqr(actual.data(), x.data(), n);
+    ASSERT_EQ(actual, expected);
+}
+
 #ifdef WJR_USE_GMP
 TEST(biginteger, mul) {
     {
@@ -753,6 +866,43 @@ TEST(biginteger, pow) {
         }
     }
 #endif
+}
+
+#if WJR_HAS_BUILTIN(ASM_MUL_1) && WJR_HAS_FEATURE(GCC_STYLE_INLINE_ASM)
+static_assert([] {
+    uint64_t words[] = {UINT64_MAX, UINT64_MAX};
+    const auto carry = biginteger_detail::mul_1_short(words, words, 2, UINT64_MAX);
+    return carry == UINT64_MAX - 1 && words[0] == 1 && words[1] == UINT64_MAX &&
+           biginteger_detail::mul_1_short(words, words, 1, 3) == 0 && words[0] == 3;
+}());
+#endif
+
+TEST(biginteger, mul_1_fixed_limbs) {
+    uint64_t shifted[] = {0, 5, UINT64_MAX};
+    EXPECT_EQ(mul_1(shifted, shifted + 1, 2, 8), 7);
+    EXPECT_EQ(shifted[0], 40);
+    EXPECT_EQ(shifted[1], UINT64_MAX - 7);
+
+    constexpr uint64_t max = UINT64_MAX;
+    for (const uint64_t ml : {uint64_t{0}, uint64_t{1}, uint64_t{3}, uint64_t{1} << 63, max}) {
+        // (B^n - 1) * ml = (ml - 1) * B^n + (B^n - ml) for nonzero ml.
+        const uint64_t carry = ml == 0 ? 0 : ml - 1;
+        const uint64_t upper = ml == 0 ? 0 : max;
+        uint64_t data[] = {42, max, max, 17};
+        EXPECT_EQ(mul_1(data, data + 1, 1, ml), carry);
+        EXPECT_EQ(data[0], uint64_t{0} - ml);
+        EXPECT_EQ(data[1], max);
+        EXPECT_EQ(mul_1(data + 1, data + 1, 2, ml), carry);
+        EXPECT_EQ(data[1], uint64_t{0} - ml);
+        EXPECT_EQ(data[2], upper);
+        EXPECT_EQ(data[3], 17);
+
+        data[1] = data[2] = max;
+        EXPECT_EQ(mul_1(data, data + 1, 2, ml), carry);
+        EXPECT_EQ(data[0], uint64_t{0} - ml);
+        EXPECT_EQ(data[1], upper);
+        EXPECT_EQ(data[2], max);
+    }
 }
 
 TEST(biginteger, arithmetic_without_gmp) {

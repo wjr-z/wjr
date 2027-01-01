@@ -38,16 +38,13 @@ struct tp_is_fn : std::false_type {};
 template <typename T>
 inline constexpr bool tp_is_fn_v = tp_is_fn<T>::value;
 
-/// @private
-template <typename _Enable, template <typename...> typename F, typename... Args>
-struct _tp_is_valid_helper : std::false_type {};
-
-/// @private
+namespace tp_detail {
 template <template <typename...> typename F, typename... Args>
-struct _tp_is_valid_helper<std::void_t<F<Args...>>, F, Args...> : std::true_type {};
+concept valid_application = requires { typename F<Args...>; };
+} // namespace tp_detail
 
 template <template <typename...> typename F, typename... Args>
-struct tp_is_valid : _tp_is_valid_helper<void, F, Args...> {};
+struct tp_is_valid : std::bool_constant<tp_detail::valid_application<F, Args...>> {};
 
 template <template <typename...> typename F, typename... Args>
 inline constexpr bool tp_is_valid_v = tp_is_valid<F, Args...>::value;
@@ -55,19 +52,16 @@ inline constexpr bool tp_is_valid_v = tp_is_valid<F, Args...>::value;
 template <typename F, typename... Args>
 inline constexpr bool tp_is_valid_f = tp_is_valid_v<F::template fn, Args...>;
 
-/// @private
 template <template <typename...> typename F, typename... Args>
-struct _tp_defer_helper {
+struct tp_defer {};
+
+template <template <typename...> typename F, typename... Args>
+requires tp_is_valid_v<F, Args...>
+struct tp_defer<F, Args...> {
     using type = F<Args...>;
 };
 
-template <template <typename...> typename F, typename... Args>
-struct tp_defer {
-    using type =
-        std::enable_if_t<tp_is_valid_v<F, Args...>, typename _tp_defer_helper<F, Args...>::type>;
-};
-
-/// @brief use std::enable_if_t to defer the instantiation of F<Args...>
+/// @brief Defer substitution until the argument list is known.
 template <template <typename...> typename F, typename... Args>
 using tp_defer_t = typename tp_defer<F, Args...>::type;
 
@@ -428,21 +422,22 @@ template <typename F, typename T>
 using tp_apply_f = tp_apply_t<F::template fn, T>;
 
 /// @private
-template <typename _Enable, typename T, typename... Args>
+template <typename T, typename... Args>
 struct _tp_bind_helper {
     using type = T;
 };
 
 /// @private
 template <typename F, typename... Args>
-struct _tp_bind_helper<std::enable_if_t<tp_is_fn_v<F>, void>, F, Args...> {
+requires tp_is_fn_v<F>
+struct _tp_bind_helper<F, Args...> {
     using type = typename F::template fn<Args...>;
 };
 
 template <template <typename...> typename F, typename... Args>
 struct tp_bind {
     template <typename... Args2>
-    using fn = F<typename _tp_bind_helper<void, Args, Args2...>::type...>;
+    using fn = F<typename _tp_bind_helper<Args, Args2...>::type...>;
 };
 
 template <template <typename...> typename F, typename... Args>
@@ -591,21 +586,18 @@ struct tp_repeat<T, 0> {
 template <typename C, size_t N>
 using tp_repeat_t = typename tp_repeat<C, N>::type;
 
-/// @private
-template <typename _Enable, typename C, size_t N, typename V>
-struct _tp_resize_helper {
-    using type = tp_cut_t<C, 0, N>;
-};
-
-/// @private
-template <typename C, size_t N, typename V>
-struct _tp_resize_helper<std::enable_if_t<N >= tp_size_v<C>, void>, C, N, V> {
-    using type = tp_concat_t<C, tp_repeat_t<V, N - tp_size_v<C>>>;
-};
-
+/// @brief Truncate C or append the sequence V once per missing position.
 template <typename C, size_t N, typename V>
 struct tp_resize {
-    using tyep = typename _tp_resize_helper<void, C, N, V>::type;
+    using type = tp_cut_t<C, 0, N>;
+    using tyep = type; // Preserve the original member spelling.
+};
+
+template <typename C, size_t N, typename V>
+requires(N >= tp_size_v<C>)
+struct tp_resize<C, N, V> {
+    using type = tp_concat_t<C, tp_repeat_t<V, N - tp_size_v<C>>>;
+    using tyep = type;
 };
 
 template <typename C, size_t N, typename V>

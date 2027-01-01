@@ -1,6 +1,7 @@
 #ifndef WJR_VARIANT_HPP__
 #define WJR_VARIANT_HPP__
 
+#include <type_traits>
 #include <variant>
 
 #include <wjr/tp/algorithm.hpp>
@@ -205,7 +206,7 @@ constexpr decltype(auto) _get_index(const T &first, const Getter &...getter) {
 template <template <typename> typename Accessor, typename T>
 constexpr decltype(auto) _accessor_wrapper(T &&t) {
     return [&_t = t](auto ic) -> decltype(auto) {
-        return Accessor<remove_cvref_t<T>>::run(std::forward<T>(_t), ic);
+        return Accessor<std::remove_cvref_t<T>>::run(std::forward<T>(_t), ic);
     };
 }
 
@@ -226,11 +227,11 @@ constexpr decltype(auto) _visit_impl(size_t index, PIndexs, Callable &&func, Get
  */
 template <template <typename> typename Accessor, typename Callable, typename... Args>
 constexpr decltype(auto) full_visit(Callable &&func, Args &&...args) {
-    using Sizes = tp_list<integral_constant<size_t, Accessor<remove_cvref_t<Args>>::value>...>;
-    using PIndexs = tp_list<
-        Sizes,
-        tp_product_t<tp_list,
-                     tp_make_integers_list_t<size_t, Accessor<remove_cvref_t<Args>>::value>...>>;
+    using Sizes = tp_list<integral_constant<size_t, Accessor<std::remove_cvref_t<Args>>::value>...>;
+    using PIndexs =
+        tp_list<Sizes,
+                tp_product_t<tp_list, tp_make_integers_list_t<
+                                          size_t, Accessor<std::remove_cvref_t<Args>>::value>...>>;
     return visit_detail::_visit_impl(
         visit_detail::_get_index<Accessor>(args...).acc, PIndexs{}, std::forward<Callable>(func),
         visit_detail::_accessor_wrapper<Accessor>(std::forward<Args>(args))...);
@@ -245,7 +246,7 @@ constexpr decltype(auto) full_visit(Callable &&func, Args &&...args) {
 template <template <typename> typename Accessor, typename Indexs, typename Callable,
           typename... Args>
 constexpr decltype(auto) discrete_visit(Indexs, Callable &&func, Args &&...args) {
-    using Sizes = tp_list<integral_constant<size_t, Accessor<remove_cvref_t<Args>>::value>...>;
+    using Sizes = tp_list<integral_constant<size_t, Accessor<std::remove_cvref_t<Args>>::value>...>;
     using PIndexs = tp_list<Sizes, Indexs>;
     return visit_detail::_visit_impl(
         visit_detail::_get_index<Accessor>(args...).acc, PIndexs{}, std::forward<Callable>(func),

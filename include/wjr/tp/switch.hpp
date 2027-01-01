@@ -2,6 +2,7 @@
 #define WJR_TP_SWITCH_HPP__
 
 #include <ratio>
+#include <type_traits>
 
 #include <wjr/tp/algorithm.hpp>
 
@@ -12,7 +13,7 @@ inline constexpr switch_default_t switch_default;
 
 template <typename T>
 WJR_INTRINSIC_CONSTEXPR bool is_switch_default(T) {
-    return std::is_same_v<remove_cvref_t<T>, switch_default_t>;
+    return std::is_same_v<std::remove_cvref_t<T>, switch_default_t>;
 }
 
 #define WJR_REGISTER_SWITCH_CASE(Case)                                                             \

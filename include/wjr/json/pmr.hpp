@@ -55,7 +55,7 @@ struct pmr_document_traits {
     template <typename Key>
     struct is_other_key
         : std::conjunction<std::negation<std::is_convertible<Key, size_type>>,
-                           std::negation<std::is_same<string_type, remove_cvref_t<Key>>>,
+                           std::negation<std::is_same<string_type, std::remove_cvref_t<Key>>>,
                            has_compare<typename object_type::key_compare, string_type, Key>,
                            has_compare<typename object_type::key_compare, Key, string_type>> {};
 };

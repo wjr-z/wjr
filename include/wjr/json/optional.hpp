@@ -62,7 +62,7 @@ struct document_serializer_impl<std::optional<T>> {
     }
 
     template <typename Document, typename Optional>
-    requires(std::same_as<remove_cvref_t<Optional>, value_type> &&
+    requires(std::same_as<std::remove_cvref_t<Optional>, value_type> &&
              has_assign_to_document_v<Document, decltype(*std::declval<Optional>())>)
     constexpr static void assign(Optional &&value, Document &doc,
                                  in_place_document_serializer_to_t) {
@@ -76,7 +76,7 @@ struct document_serializer_impl<std::optional<T>> {
     }
 
     template <typename Document, typename Optional>
-    requires(std::same_as<remove_cvref_t<Optional>, value_type> &&
+    requires(std::same_as<std::remove_cvref_t<Optional>, value_type> &&
              has_construct_to_document_v<Document, decltype(*std::declval<Optional>())>)
     constexpr static Document construct(Optional &&value, in_place_document_serializer_to_t) {
         if (value.has_value()) {

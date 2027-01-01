@@ -2,6 +2,7 @@
 #define WJR_MEMORY_ALLOCATE_AT_LEAST_HPP__
 
 #include <memory>
+#include <type_traits>
 
 #include <wjr/type_traits.hpp>
 
@@ -24,7 +25,7 @@ WJR_NODISCARD auto allocate_at_least(Allocator &alloc, SizeType count) {
         return result;
     } else {
         const auto ptr = std::allocator_traits<Allocator>::allocate(alloc, count);
-        return allocation_result<remove_cvref_t<decltype(ptr)>, SizeType>{ptr, count};
+        return allocation_result<std::remove_cvref_t<decltype(ptr)>, SizeType>{ptr, count};
     }
 }
 } // namespace wjr

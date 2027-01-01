@@ -16,6 +16,8 @@
 #ifndef WJR_JSON_VISITOR_HPP__
 #define WJR_JSON_VISITOR_HPP__
 
+#include <type_traits>
+
 #include <wjr/container/bitset.hpp>
 #include <wjr/json/number.hpp>
 #include <wjr/json/reader.hpp>
@@ -66,7 +68,7 @@ inline constexpr bool parse_is_nothrow = true;
 
 template <typename Parser>
 WJR_NOINLINE result<void> parse(Parser &&par, ondemand_reader &rd) noexcept(
-    ::wjr::json::visitor_detail::parse_is_nothrow<::wjr::remove_cvref_t<Parser>>) {
+    ::wjr::json::visitor_detail::parse_is_nothrow<std::remove_cvref_t<Parser>>) {
     if (WJR_UNLIKELY(!rd.valid())) {
         return unexpected(error_code::EMPTY);
     }

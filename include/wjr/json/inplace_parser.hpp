@@ -211,7 +211,7 @@ const typed_operations &typed_operations_for() {
 class inplace_parser_context {
     template <typename Parser>
     friend result<void> visitor_detail::parse(Parser &&par, ondemand_reader &reader) noexcept(
-        ::wjr::json::visitor_detail::parse_is_nothrow<::wjr::remove_cvref_t<Parser>>);
+        ::wjr::json::visitor_detail::parse_is_nothrow<std::remove_cvref_t<Parser>>);
 
     enum class location { root, object, array };
     struct frame {

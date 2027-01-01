@@ -1,18 +1,11 @@
 #ifndef WJR_ARCH_X86_BIGINTEGER_DETAIL_MUL_HPP__
 #define WJR_ARCH_X86_BIGINTEGER_DETAIL_MUL_HPP__
 
+#include <wjr/arch/x86/biginteger/detail/mul-1.hpp>
 #include <wjr/arch/x86/math/mul.hpp>
 #include <wjr/assert.hpp>
 
 namespace wjr {
-
-#if defined(__BMI2__)
-    #if WJR_HAS_FEATURE(GCC_STYLE_INLINE_ASM)
-        #define WJR_HAS_BUILTIN_ASM_MUL_1 WJR_HAS_DEF
-    #elif defined(WJR_ENABLE_ASSEMBLY)
-        #define WJR_HAS_BUILTIN_ASM_MUL_1 WJR_HAS_ASSEMBLY_DEF
-    #endif
-#endif
 
 #if defined(__BMI2__) && defined(__ADX__)
     #if WJR_HAS_FEATURE(GCC_STYLE_INLINE_ASM)
@@ -48,23 +41,6 @@ namespace wjr {
         #define WJR_HAS_BUILTIN_ASM_BASECASE_MUL_S WJR_HAS_ASSEMBLY_DEF
         #define WJR_HAS_BUILTIN_ASM_BASECASE_SQR WJR_HAS_ASSEMBLY_DEF
     #endif
-#endif
-
-#if WJR_HAS_BUILTIN(ASM_MUL_1)
-
-    #if WJR_HAS_BUILTIN(ASM_MUL_1) == 1
-extern WJR_ALL_NONNULL uint64_t __wjr_asm_mul_1(uint64_t *dst, const uint64_t *src, size_t n,
-                                                uint64_t rdx) noexcept;
-    #else
-extern "C" WJR_ALL_NONNULL WJR_MS_ABI uint64_t __wjr_asm_mul_1(uint64_t *dst, const uint64_t *src,
-                                                               size_t n, uint64_t rdx) noexcept;
-    #endif
-
-WJR_INTRINSIC_INLINE uint64_t asm_mul_1(uint64_t *dst, const uint64_t *src, size_t n,
-                                        uint64_t rdx) noexcept {
-    return __wjr_asm_mul_1(dst, src, n, rdx);
-}
-
 #endif
 
 #if WJR_HAS_BUILTIN(ASM_ADDMUL_1)
