@@ -440,6 +440,15 @@ using fixed_weak_stack_biginteger = default_fixed_biginteger<weak_stack_allocato
 template <size_t Capacity>
 using inplace_biginteger = basic_biginteger<inplace_biginteger_vector_storage<Capacity>>;
 
+namespace biginteger_detail {
+
+template <typename L, typename R>
+concept scalar_product_operands =
+    (std::is_same_v<const L &, const biginteger &> && nonbool_integral<R>) ||
+    (nonbool_integral<L> && std::is_same_v<const R &, const biginteger &>);
+
+} // namespace biginteger_detail
+
 struct biginteger_dispatch_table;
 
 template <typename T>
@@ -1728,6 +1737,18 @@ public:
         return *this;
     }
 
+    /// Accumulate a scalar product carried by two leaves of the expression tree.
+    template <typename L, typename R>
+    requires(std::is_same_v<basic_biginteger, biginteger> &&
+             biginteger_detail::scalar_product_operands<L, R>)
+    basic_biginteger &
+    operator+=(const biginteger_detail::binary_expr<biginteger_detail::mul_tag,
+                                                    biginteger_detail::ref_expr<L>,
+                                                    biginteger_detail::ref_expr<R>> &rhs) noexcept {
+        addmul(*this, rhs.left().value(), rhs.right().value());
+        return *this;
+    }
+
     template <nonbool_integral T>
     basic_biginteger &operator-=(T rhs) {
         sub(*this, *this, rhs);
@@ -1736,6 +1757,18 @@ public:
 
     basic_biginteger &operator-=(const biginteger_view &rhs) {
         sub(*this, *this, rhs);
+        return *this;
+    }
+
+    /// Subtract a scalar product carried by two leaves of the expression tree.
+    template <typename L, typename R>
+    requires(std::is_same_v<basic_biginteger, biginteger> &&
+             biginteger_detail::scalar_product_operands<L, R>)
+    basic_biginteger &
+    operator-=(const biginteger_detail::binary_expr<biginteger_detail::mul_tag,
+                                                    biginteger_detail::ref_expr<L>,
+                                                    biginteger_detail::ref_expr<R>> &rhs) noexcept {
+        submul(*this, rhs.left().value(), rhs.right().value());
         return *this;
     }
 

@@ -407,6 +407,31 @@ static void wjr_bi_mul_ui(benchmark::State &state) {
     random_run(state, [&]() { random(a, n); }, [&]() { wjr::mul(c, a, b()); });
 }
 
+template <bool Compound>
+static void wjr_bi_scalar_accumulation(benchmark::State &state) {
+    const auto limbs = static_cast<uint32_t>(state.range(0));
+    std::mt19937_64 rng(79643);
+    wjr::biginteger dst, src;
+    urandom_exact_bit(dst, limbs * 64 - 32, rng);
+    urandom_exact_bit(src, limbs * 64 - 32, rng);
+    dst.reserve(limbs + 2);
+    uint64_t scale = 3;
+    benchmark::DoNotOptimize(scale);
+
+    for (auto _ : state) {
+        if constexpr (Compound) {
+            dst += src * scale;
+            dst -= scale * src;
+        } else {
+            dst = dst + src * scale;
+            dst = dst - scale * src;
+        }
+        benchmark::DoNotOptimize(dst.data());
+        benchmark::ClobberMemory();
+    }
+    state.SetItemsProcessed(state.iterations() * 2);
+}
+
 #ifdef WJR_USE_GMP
 
 static void gmp_addc_1(benchmark::State &state) {
@@ -748,6 +773,8 @@ BENCHMARK(wjr_div_qr_1)->NORMAL_TESTS(4, 2, 256);
 BENCHMARK(wjr_div_qr_2)->DenseRange(2, 4, 1)->RangeMultiplier(2)->Range(8, 256);
 BENCHMARK(wjr_div_qr_s)->Apply(Product2D);
 BENCHMARK(wjr_biginteger_to_digits)->Apply(biginteger_to_chars_tests);
+BENCHMARK_TEMPLATE(wjr_bi_scalar_accumulation, false)->RangeMultiplier(4)->Range(1, 1024);
+BENCHMARK_TEMPLATE(wjr_bi_scalar_accumulation, true)->RangeMultiplier(4)->Range(1, 1024);
 BENCHMARK(wjr_biginteger_from_digits)->BIGINTEGER_FROM_CHARS_TESTS();
 
 BENCHMARK(wjr_bi_add)->NORMAL_TESTS(4, 2, 256);

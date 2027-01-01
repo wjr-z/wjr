@@ -333,3 +333,79 @@ TEST(BigintegerExpression, UnaryNegate) {
     biginteger result12 = -(biginteger(42));
     EXPECT_EQ(result12, biginteger(-42));
 }
+
+TEST(BigintegerExpression, InPlaceScalarProductMatchesSeparateOperations) {
+    const biginteger wide = (biginteger(1) << 137) + 19;
+    for (const biginteger &a : {biginteger(0), biginteger(9), biginteger(-9), wide}) {
+        for (const biginteger &b : {biginteger(0), biginteger(-9), wide, biginteger(-wide)}) {
+            for (const int64_t k : {int64_t(0), int64_t(1), int64_t(-3), INT64_MIN}) {
+                biginteger product, expected;
+                mul(product, b, k);
+
+                biginteger result = a;
+                add(expected, a, product);
+                result += b * k;
+                EXPECT_EQ(result, expected);
+
+                result = a;
+                sub(expected, a, product);
+                result -= k * b;
+                EXPECT_EQ(result, expected);
+            }
+        }
+    }
+}
+
+TEST(BigintegerExpression, ScalarProductPreservesAliasesAndCapturedValues) {
+    const biginteger original(UINT64_MAX);
+    biginteger result = original;
+    result.shrink_to_fit();
+    const biginteger expected_self = (original << 64);
+    result += result * UINT64_MAX;
+    EXPECT_EQ(result, expected_self);
+
+    result = original;
+    result -= result * 1u;
+    EXPECT_TRUE(result.empty());
+
+    result = (biginteger(2) << 64) + 5;
+    const biginteger_view upper(wjr::span<const uint64_t>(result.data() + 1, 1));
+    const biginteger expected_view = (biginteger(4) << 64) + 3;
+    result = result + upper * UINT64_MAX;
+    EXPECT_EQ(result, expected_view);
+
+    biginteger source(7);
+    int scalar = -3;
+    const auto product = scalar * source;
+    const biginteger expected_capture = expected_view - 33;
+    scalar = 1;
+    source = 11;
+    result += product;
+    EXPECT_EQ(result, expected_capture);
+
+    const auto owned_product = biginteger(4) * 2u;
+    result -= owned_product;
+    const biginteger expected_owned = expected_capture - 8;
+    EXPECT_EQ(result, expected_owned);
+
+    const biginteger other(2);
+    const biginteger expected_out_of_place = other + result * 5u;
+    result = other + result * 5u;
+    EXPECT_EQ(result, expected_out_of_place);
+}
+
+template <typename Dst, typename Product>
+concept supports_scalar_accumulation = requires(Dst &dst, const Product &product) {
+    dst += product;
+    dst -= product;
+};
+
+static_assert(supports_scalar_accumulation<biginteger, decltype(biginteger(2) * 3u)>);
+static_assert(supports_scalar_accumulation<biginteger, decltype(3 * std::declval<biginteger &>())>);
+using scalar_product = decltype(3 * std::declval<biginteger &>());
+static_assert(noexcept(std::declval<biginteger &>() += std::declval<const scalar_product &>()));
+static_assert(noexcept(std::declval<biginteger &>() -= std::declval<const scalar_product &>()));
+static_assert(!supports_scalar_accumulation<fixed_biginteger, decltype(biginteger(2) * 3u)>);
+static_assert(!supports_scalar_accumulation<biginteger, decltype(biginteger_view{} * 3u)>);
+static_assert(!supports_scalar_accumulation<biginteger, decltype(biginteger(2) * biginteger(3))>);
+static_assert(!supports_scalar_accumulation<biginteger, decltype((biginteger(2) + 3u) * 4u)>);
